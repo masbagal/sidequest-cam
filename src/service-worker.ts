@@ -7,8 +7,10 @@ import { build, files, version } from '$service-worker';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE_NAME = `sidequest-cam-${version}`;
-const IMMUTABLE_ASSETS = new Set([...build, ...files]);
-const PRECACHE_ASSETS = ['/', ...build, ...files];
+// Exclude host metadata files (e.g. _headers / _redirects) which return 404 on Netlify
+const PUBLIC_FILES = files.filter((path) => !/\/_(headers|redirects)$/.test(path));
+const IMMUTABLE_ASSETS = new Set([...build, ...PUBLIC_FILES]);
+const PRECACHE_ASSETS = ['/', ...build, ...PUBLIC_FILES];
 const NEVER_CACHE_PATHS = new Set(['/_app/version.json', '/service-worker.js']);
 
 sw.addEventListener('install', (event) => {
