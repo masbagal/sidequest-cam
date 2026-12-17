@@ -773,6 +773,7 @@
 	/* Reference framed screen with thick ink border + solid light-mid hard offset shadow */
 	.screen-frame {
 		position: relative;
+		container-type: inline-size;
 		flex: 1 1 auto;
 		min-height: 0;
 		width: 100%;
@@ -838,16 +839,17 @@
 		image-rendering: crisp-edges;
 	}
 
-	/* Top Full-Width Doubled-Border Cutscene Box (matches baked PNG 1:1) */
+	/* Top Full-Width Doubled-Border Cutscene Box — exact cqw scale matching 1080x1920 renderer.ts (FRAME_W=990) */
 	.top-dialog {
 		position: absolute;
-		top: 14px;
-		left: 14px;
-		right: 14px;
-		width: calc(100% - 28px);
-		min-height: 92px;
-		padding: 20px 22px 24px;
-		display: block;
+		top: 4.04cqw; /* 40 / 990 */
+		left: 3.636cqw; /* 36 / 990 */
+		right: 3.636cqw;
+		width: calc(100% - 7.272cqw);
+		min-height: 24.646cqw; /* (52 + 2*68 + 56) / 990 */
+		padding: 5.253cqw 5.859cqw 5.657cqw; /* 52 / 58 / 56 of 990 */
+		display: flex;
+		align-items: flex-start;
 		text-align: left;
 		z-index: 4;
 	}
@@ -858,36 +860,37 @@
 
 	.dialog-copy {
 		display: block;
-		font-size: 17px;
-		line-height: 1.4;
+		width: 100%;
+		font-size: 4.848cqw; /* 48 / 990 — identical chars/line to baked PNG on every screen width */
+		line-height: 1.4167; /* 68 / 48 */
 		color: var(--gb-3);
 		word-break: break-word;
 	}
 
 	.dialog-caret {
 		position: absolute;
-		right: 15px;
-		bottom: 12px;
+		right: 4.242cqw; /* 42 / 990 */
+		bottom: 3.232cqw; /* ~32 / 990 */
 		color: var(--gb-2);
-		font-size: 11px;
+		font-size: 2.828cqw; /* 28 / 990 */
 		line-height: 1;
 	}
 
-	/* 4 Corner Framing Reticles (exact reference silhouette) */
+	/* 4 Corner Framing Reticles — exact cqw positioning matching baked PNG */
 	.reticles {
 		position: absolute;
-		top: 26%;
-		bottom: 24%;
-		left: 10%;
-		right: 10%;
+		top: 33cqw;
+		bottom: 31cqw;
+		left: 9.495cqw; /* 94 / 990 */
+		right: 9.495cqw;
 		pointer-events: none;
 		z-index: 2;
 	}
 
 	.corner {
 		position: absolute;
-		width: 28px;
-		height: 28px;
+		width: 7.677cqw; /* 76 / 990 */
+		height: 7.677cqw;
 		border-color: var(--gb-0);
 		border-style: solid;
 		border-width: 0;
@@ -896,26 +899,26 @@
 	.tl {
 		top: 0;
 		left: 0;
-		border-top-width: 4px;
-		border-left-width: 4px;
+		border-top-width: 1.111cqw; /* 11 / 990 */
+		border-left-width: 1.111cqw;
 	}
 	.tr {
 		top: 0;
 		right: 0;
-		border-top-width: 4px;
-		border-right-width: 4px;
+		border-top-width: 1.111cqw;
+		border-right-width: 1.111cqw;
 	}
 	.bl {
 		bottom: 0;
 		left: 0;
-		border-bottom-width: 4px;
-		border-left-width: 4px;
+		border-bottom-width: 1.111cqw;
+		border-left-width: 1.111cqw;
 	}
 	.br {
 		bottom: 0;
 		right: 0;
-		border-bottom-width: 4px;
-		border-right-width: 4px;
+		border-bottom-width: 1.111cqw;
+		border-right-width: 1.111cqw;
 	}
 
 	/* Loading / Error Overlay */
