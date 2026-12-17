@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { applyBayerDither4Color, applyScanlineMonoTone, shapePortraitLuminance } from './bayer';
 import { computeCoverCrop, TARGET_ASPECT } from './crop';
 import { isIosDevice } from './export';
-import { DEFAULT_PALETTE_ID, getPalette, PALETTES } from './palettes';
+import { DEFAULT_PALETTE_ID, getPalette, getRandomPaletteId, PALETTES } from './palettes';
 import { createPhraseDeck, getPhrasesByVibe, getRandomPhrase, PHRASES } from './phrases';
-import { formatExportFilename, formatShotCode } from './storage';
+import { formatExportFilename, formatShotCode, getRandomFilterMode } from './storage';
 import { wrapText } from './text';
 import { isNewerDeploy } from './updater';
 
@@ -34,6 +34,14 @@ describe('Lospec Game Boy palettes', () => {
 		expect(getPalette('purpledawn').stops).toEqual(['#eefded', '#9a7bbc', '#2d757e', '#001b2e']);
 		expect(getPalette('coral-4').stops).toEqual(['#ffd0a4', '#f4949c', '#7c9aac', '#68518a']);
 		expect(getPalette('honeygb').stops).toEqual(['#e9f5da', '#f0b695', '#877286', '#3e3a42']);
+	});
+
+	it('returns valid random palette ids and filter modes on refresh', () => {
+		const validIds = new Set(PALETTES.map((p) => p.id));
+		for (let i = 0; i < 30; i++) {
+			expect(validIds.has(getRandomPaletteId())).toBe(true);
+			expect(['scanline', 'dither']).toContain(getRandomFilterMode());
+		}
 	});
 });
 

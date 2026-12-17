@@ -15,7 +15,7 @@
 		isIosDevice,
 		shareImageFile
 	} from '$lib/export';
-	import { getPalette, PALETTES, type PaletteId } from '$lib/palettes';
+	import { getPalette, getRandomPaletteId, PALETTES, type PaletteId } from '$lib/palettes';
 	import {
 		createPhraseDeck,
 		getPhrasesByVibe,
@@ -31,11 +31,8 @@
 	import {
 		formatExportFilename,
 		formatShotCode,
+		getRandomFilterMode,
 		incrementShotCount,
-		readStoredFilterMode,
-		readStoredPalette,
-		saveStoredFilterMode,
-		saveStoredPalette,
 		type FilterMode
 	} from '$lib/storage';
 
@@ -54,10 +51,10 @@
 		'classics'
 	];
 
-	// App & Lospec GB Palette state
+	// App & Lospec GB Palette state (randomized on every page load/refresh)
 	let mode = $state<AppMode>('viewfinder');
-	let paletteId = $state<PaletteId>(readStoredPalette());
-	let filterMode = $state<FilterMode>(readStoredFilterMode());
+	let paletteId = $state<PaletteId>(getRandomPaletteId());
+	let filterMode = $state<FilterMode>(getRandomFilterMode());
 	let facingMode = $state<FacingMode>('environment');
 	let themeOpen = $state(false);
 
@@ -117,13 +114,11 @@
 
 	function selectPalette(id: PaletteId) {
 		paletteId = id;
-		saveStoredPalette(id);
 		themeOpen = false;
 	}
 
 	function selectFilterMode(nextMode: FilterMode) {
 		filterMode = nextMode;
-		saveStoredFilterMode(nextMode);
 		themeOpen = false;
 	}
 

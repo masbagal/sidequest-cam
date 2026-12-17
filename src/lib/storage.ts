@@ -64,6 +64,10 @@ export function saveStoredFilterMode(mode: FilterMode): void {
 	}
 }
 
+export function getRandomFilterMode(): FilterMode {
+	return Math.random() < 0.5 ? 'scanline' : 'dither';
+}
+
 export function formatShotCode(count: number): string {
 	const safe = Math.max(1, Math.floor(count));
 	return `IMG_${String(safe).padStart(4, '0')}`;

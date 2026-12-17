@@ -131,3 +131,8 @@ export const DEFAULT_PALETTE_ID: PaletteId = 'ice-cream';
 export function getPalette(id: PaletteId): GbPalette {
 	return PALETTES.find((p) => p.id === id) ?? PALETTES[0];
 }
+
+export function getRandomPaletteId(): PaletteId {
+	const index = Math.floor(Math.random() * PALETTES.length);
+	return PALETTES[index]?.id ?? DEFAULT_PALETTE_ID;
+}
