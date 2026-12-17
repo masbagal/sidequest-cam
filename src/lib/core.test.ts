@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyBayerDither4Color, applyScanlineMonoTone, shapePortraitLuminance } from './bayer';
 import { computeCoverCrop, TARGET_ASPECT } from './crop';
+import { isIosDevice } from './export';
 import { DEFAULT_PALETTE_ID, getPalette, PALETTES } from './palettes';
 import { getPhrasesByVibe, getRandomPhrase, PHRASES } from './phrases';
 import { formatExportFilename, formatShotCode } from './storage';
@@ -166,5 +167,18 @@ describe('deploy version updater', () => {
 		expect(isNewerDeploy('1000', '1000')).toBe(false);
 		expect(isNewerDeploy('1000', undefined)).toBe(false);
 		expect(isNewerDeploy('1000', '')).toBe(false);
+	});
+});
+
+describe('platform export detection', () => {
+	it('detects iPhone and iPadOS without misclassifying Android or macOS desktop', () => {
+		expect(isIosDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 'iPhone', 5)).toBe(
+			true
+		);
+		expect(isIosDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 5)).toBe(true);
+		expect(isIosDevice('Mozilla/5.0 (Linux; Android 15; Pixel 9)', 'Linux armv8l', 5)).toBe(false);
+		expect(isIosDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 0)).toBe(
+			false
+		);
 	});
 });

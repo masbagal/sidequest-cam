@@ -8,7 +8,13 @@
 		type FacingMode
 	} from '$lib/camera';
 	import { computeCoverCrop } from '$lib/crop';
-	import { exportCanvasArtifact } from '$lib/export';
+	import {
+		canShareImageFiles,
+		canvasToPngBlob,
+		downloadBlob,
+		isIosDevice,
+		shareImageFile
+	} from '$lib/export';
 	import { getPalette, PALETTES, type PaletteId } from '$lib/palettes';
 	import {
 		getPhrasesByVibe,
@@ -24,6 +30,7 @@
 	} from '$lib/renderer';
 	import {
 		formatExportFilename,
+		formatShotCode,
 		incrementShotCount,
 		readStoredFilterMode,
 		readStoredPalette,
@@ -63,11 +70,20 @@
 	let activeStream: MediaStream | null = null;
 	let cameraRequestSeq = 0;
 
-	// Capture & non-destructive review state
+	// Capture & non-destructive review state (pre-encoded PNG Blob + <img> URL for instant save/share & iOS long-press)
 	let flashActive = $state(false);
 	let rawFrameCanvas = $state<HTMLCanvasElement | null>(null);
-	let previewCanvas = $state<HTMLCanvasElement | null>(null);
+	let bakedBlob = $state<Blob | null>(null);
+	let bakedFile = $state<File | null>(null);
+	let previewImageUrl = $state<string | null>(null);
 	let capturedShotNumber = $state(1);
+	let activePreviewUrl: string | null = null;
+
+	const ios = isIosDevice();
+	const supportsFileShare = canShareImageFiles();
+	// Show separate SAVE + SHARE buttons on Android/platforms where <a download> goes to Gallery;
+	// on iOS, use a single SAVE / SHARE CTA (+ native long-press <img>) to avoid the Files-app trap.
+	const showSeparateShare = !ios && supportsFileShare;
 
 	// Always-Cutscene dialogue state
 	const initialPhrase = getRandomPhrase();
@@ -255,21 +271,60 @@
 		return () => window.cancelAnimationFrame(rafId);
 	});
 
-	// Non-destructive re-render in review mode whenever palette, filterMode, or caption changes
+	// Non-destructive offscreen render -> pre-encoded PNG Blob & <img> ObjectURL
 	$effect(() => {
-		if (mode !== 'review' || !previewCanvas || !rawFrameCanvas) return;
+		if (mode !== 'review' || !rawFrameCanvas) return;
 
-		const target = previewCanvas;
 		const source = rawFrameCanvas;
 		const pal = activePalette;
 		const fMode = filterMode;
 		const text = captionText;
+		const filename = formatExportFilename(capturedShotNumber);
 
-		void renderArtifact(target, source, {
-			palette: pal,
-			filterMode: fMode,
-			caption: text
-		});
+		let cancelled = false;
+		const delayMs = activePreviewUrl ? 120 : 0;
+
+		const timer = window.setTimeout(() => {
+			void (async () => {
+				const offscreen = document.createElement('canvas');
+				await renderArtifact(offscreen, source, {
+					palette: pal,
+					filterMode: fMode,
+					caption: text
+				});
+				if (cancelled) return;
+
+				const blob = await canvasToPngBlob(offscreen);
+				if (cancelled) return;
+
+				const nextUrl = URL.createObjectURL(blob);
+				const prevUrl = activePreviewUrl;
+				activePreviewUrl = nextUrl;
+
+				bakedBlob = blob;
+				bakedFile = new File([blob], filename, { type: 'image/png' });
+				previewImageUrl = nextUrl;
+
+				if (prevUrl) {
+					URL.revokeObjectURL(prevUrl);
+				}
+			})();
+		}, delayMs);
+
+		return () => {
+			cancelled = true;
+			window.clearTimeout(timer);
+		};
+	});
+
+	// Revoke active preview ObjectURL on unmount
+	$effect(() => {
+		return () => {
+			if (activePreviewUrl) {
+				URL.revokeObjectURL(activePreviewUrl);
+				activePreviewUrl = null;
+			}
+		};
 	});
 
 	function flipCamera() {
@@ -312,6 +367,13 @@
 		themeOpen = false;
 		pickerOpen = false;
 		rawFrameCanvas = null;
+		bakedBlob = null;
+		bakedFile = null;
+		if (activePreviewUrl) {
+			URL.revokeObjectURL(activePreviewUrl);
+			activePreviewUrl = null;
+		}
+		previewImageUrl = null;
 		// Auto-roll a fresh phrase for the next shot
 		randomizePhrase();
 		mode = 'viewfinder';
@@ -341,16 +403,22 @@
 		img.src = url;
 	}
 
-	async function handleSave() {
-		if (!previewCanvas || exporting) return;
+	function handleDirectSave() {
+		if (!bakedBlob || exporting) return;
+		const filename = formatExportFilename(capturedShotNumber);
+		downloadBlob(bakedBlob, filename);
+		showToast('SAVED!');
+	}
+
+	async function handleShare() {
+		if (!bakedFile || exporting) return;
 		exporting = true;
 		try {
-			const filename = formatExportFilename(capturedShotNumber);
-			const outcome = await exportCanvasArtifact(previewCanvas, filename);
+			const outcome = await shareImageFile(bakedFile);
 			if (outcome === 'shared') {
 				showToast('SHARED!');
 			} else if (outcome === 'downloaded') {
-				showToast(`SAVED ${filename.toUpperCase()}`);
+				showToast('SAVED!');
 			}
 		} catch {
 			showToast('EXPORT FAILED');
@@ -563,10 +631,30 @@
 				</div>
 			</section>
 		{:else}
-			<!-- NON-DESTRUCTIVE REVIEW (shows exact 1080x1920 baked PNG) -->
+			<!-- NON-DESTRUCTIVE REVIEW (renders pre-encoded PNG <img> for instant save/share & iOS long-press) -->
 			<section class="review-stage" aria-label="Captured cutscene review">
+				<header class="review-topbar">
+					<button type="button" class="gb-pill retake-pill" onclick={handleRetake}>
+						← RETAKE
+					</button>
+					{#if ios}
+						<span class="ios-hint">HOLD PHOTO TO SAVE</span>
+					{:else}
+						<span class="shot-badge">{formatShotCode(capturedShotNumber)}</span>
+					{/if}
+				</header>
+
 				<div class="canvas-holder">
-					<canvas bind:this={previewCanvas} class="baked-preview"></canvas>
+					{#if previewImageUrl}
+						<img
+							src={previewImageUrl}
+							alt="Captured Sidequest Cam cutscene artifact"
+							class="baked-preview"
+							class:pixelated={filterMode === 'dither'}
+						/>
+					{:else}
+						<div class="gb-dialog baking-placeholder">BAKING 9:16 PNG...</div>
+					{/if}
 				</div>
 
 				{#if statusToast}
@@ -713,10 +801,7 @@
 						</button>
 					</div>
 
-					<div class="review-actions">
-						<button type="button" class="gb-pill" onclick={handleRetake}>
-							RETAKE
-						</button>
+					<div class="review-actions" class:three-col={showSeparateShare}>
 						<button
 							type="button"
 							class="gb-pill"
@@ -728,14 +813,43 @@
 						>
 							THEME
 						</button>
-						<button
-							type="button"
-							class="gb-pill inverted"
-							disabled={exporting}
-							onclick={() => void handleSave()}
-						>
-							{exporting ? 'BAKING...' : 'SAVE →'}
-						</button>
+
+						{#if ios && supportsFileShare}
+							<button
+								type="button"
+								class="gb-pill inverted"
+								disabled={!bakedFile || exporting}
+								onclick={() => void handleShare()}
+							>
+								{exporting ? 'OPENING...' : 'SAVE / SHARE'}
+							</button>
+						{:else if showSeparateShare}
+							<button
+								type="button"
+								class="gb-pill inverted"
+								disabled={!bakedBlob || exporting}
+								onclick={handleDirectSave}
+							>
+								SAVE
+							</button>
+							<button
+								type="button"
+								class="gb-pill"
+								disabled={!bakedFile || exporting}
+								onclick={() => void handleShare()}
+							>
+								SHARE
+							</button>
+						{:else}
+							<button
+								type="button"
+								class="gb-pill inverted"
+								disabled={!bakedBlob || exporting}
+								onclick={handleDirectSave}
+							>
+								SAVE
+							</button>
+						{/if}
 					</div>
 				</div>
 			</section>
@@ -1224,6 +1338,29 @@
 		gap: 10px;
 	}
 
+	.review-topbar {
+		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+
+	.retake-pill {
+		min-height: 36px;
+		padding: 6px 10px;
+	}
+
+	.ios-hint,
+	.shot-badge {
+		font-size: 10px;
+		letter-spacing: 0.06em;
+		color: var(--gb-3);
+		background: var(--gb-0);
+		padding: 4px 7px;
+		border: 1px solid var(--gb-3);
+	}
+
 	.canvas-holder {
 		flex: 1 1 auto;
 		min-height: 0;
@@ -1242,11 +1379,24 @@
 		border: 2px solid var(--gb-3);
 		box-shadow: 5px 5px 0 var(--gb-1);
 		display: block;
+		-webkit-touch-callout: default;
+		user-select: none;
+	}
+
+	.baked-preview.pixelated {
+		image-rendering: pixelated;
+		image-rendering: crisp-edges;
+	}
+
+	.baking-placeholder {
+		padding: 18px 22px;
+		font-size: 12px;
+		letter-spacing: 0.06em;
 	}
 
 	.toast {
 		position: absolute;
-		top: 14px;
+		top: 48px;
 		left: 50%;
 		transform: translateX(-50%);
 		padding: 12px 18px;
@@ -1301,7 +1451,15 @@
 
 	.review-actions {
 		display: grid;
-		grid-template-columns: 1fr 1fr 1.2fr;
+		grid-template-columns: 1fr 1.6fr;
 		gap: 8px;
+	}
+
+	.review-actions.three-col {
+		grid-template-columns: 1fr 1.15fr 1fr;
+	}
+
+	.review-actions .gb-pill {
+		min-height: 44px;
 	}
 </style>

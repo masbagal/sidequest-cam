@@ -1,6 +1,34 @@
 export type ExportOutcome = 'shared' | 'downloaded' | 'cancelled';
 
-function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+export function isIosDevice(
+	userAgent: string = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+	platform: string = typeof navigator !== 'undefined' ? navigator.platform : '',
+	maxTouchPoints: number = typeof navigator !== 'undefined' ? navigator.maxTouchPoints ?? 0 : 0
+): boolean {
+	if (/iPhone|iPad|iPod/i.test(userAgent)) return true;
+	// iPadOS 13+ reports MacIntel with multi-touch points
+	if (platform === 'MacIntel' && maxTouchPoints > 1) return true;
+	return false;
+}
+
+export function canShareImageFiles(): boolean {
+	if (
+		typeof navigator === 'undefined' ||
+		typeof navigator.share !== 'function' ||
+		typeof navigator.canShare !== 'function' ||
+		typeof File === 'undefined'
+	) {
+		return false;
+	}
+	try {
+		const probe = new File([new Uint8Array(1)], 'probe.png', { type: 'image/png' });
+		return navigator.canShare({ files: [probe] });
+	} catch {
+		return false;
+	}
+}
+
+export function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 	return new Promise((resolve, reject) => {
 		canvas.toBlob((blob) => {
 			if (blob) {
@@ -12,7 +40,11 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 	});
 }
 
-function triggerDownload(blob: Blob, filename: string): void {
+/**
+ * Triggers a direct 1-tap browser download (`<a download>`).
+ * On Android Chrome / Desktop this saves straight to Downloads / Gallery without a share sheet.
+ */
+export function downloadBlob(blob: Blob, filename: string): void {
 	const url = URL.createObjectURL(blob);
 	const link = document.createElement('a');
 	link.href = url;
@@ -24,16 +56,10 @@ function triggerDownload(blob: Blob, filename: string): void {
 }
 
 /**
- * Exports the baked 9:16 PNG via native Web Share API when supported (iOS Save Image /
- * WhatsApp / Instagram Stories), falling back cleanly to `<a download>` on desktop.
+ * Invokes the native OS Share Sheet synchronously with a pre-built PNG File so iOS Safari
+ * never drops user-gesture activation. Falls back to direct download on non-abort failure.
  */
-export async function exportCanvasArtifact(
-	canvas: HTMLCanvasElement,
-	filename: string
-): Promise<ExportOutcome> {
-	const blob = await canvasToPngBlob(canvas);
-	const file = new File([blob], filename, { type: 'image/png' });
-
+export async function shareImageFile(file: File): Promise<ExportOutcome> {
 	if (
 		typeof navigator !== 'undefined' &&
 		typeof navigator.share === 'function' &&
@@ -50,10 +76,9 @@ export async function exportCanvasArtifact(
 			if (err instanceof DOMException && err.name === 'AbortError') {
 				return 'cancelled';
 			}
-			// Fall back to direct download if Web Share fails unexpectedly
 		}
 	}
 
-	triggerDownload(blob, filename);
+	downloadBlob(file, file.name);
 	return 'downloaded';
 }
