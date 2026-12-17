@@ -17,8 +17,8 @@
 	} from '$lib/export';
 	import { getPalette, PALETTES, type PaletteId } from '$lib/palettes';
 	import {
+		createPhraseDeck,
 		getPhrasesByVibe,
-		getRandomPhrase,
 		VIBE_LABELS,
 		type Phrase,
 		type VibeTag
@@ -85,8 +85,9 @@
 	// on iOS, use a single SAVE / SHARE CTA (+ native long-press <img>) to avoid the Files-app trap.
 	const showSeparateShare = !ios && supportsFileShare;
 
-	// Always-Cutscene dialogue state
-	const initialPhrase = getRandomPhrase();
+	// Always-Cutscene dialogue state (Fisher-Yates deck guarantees all phrases before repeating)
+	const phraseDeck = createPhraseDeck();
+	const initialPhrase = phraseDeck.next();
 	let currentPhrase = $state<Phrase>(initialPhrase);
 	let captionText = $state(initialPhrase.text);
 	let pickerOpen = $state(false);
@@ -332,8 +333,7 @@
 	}
 
 	function randomizePhrase() {
-		const vibeFilter = selectedVibe === 'all' ? undefined : selectedVibe;
-		const next = getRandomPhrase(currentPhrase.id, vibeFilter);
+		const next = phraseDeck.next(currentPhrase.id);
 		currentPhrase = next;
 		captionText = next.text;
 	}

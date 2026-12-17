@@ -149,3 +149,38 @@ export function getRandomPhrase(excludeId?: string, vibe?: VibeTag): Phrase {
   const index = Math.floor(Math.random() * candidates.length);
   return candidates[index] ?? PHRASES[0];
 }
+
+function shuffleArray<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * Fisher-Yates shuffle bag: walks through every phrase in random order with zero repeats
+ * until the full deck is exhausted, then reshuffles without immediately repeating the last line.
+ */
+export function createPhraseDeck(pool: readonly Phrase[] = PHRASES): {
+  next: (excludeId?: string) => Phrase;
+} {
+  let bag: Phrase[] = [];
+
+  return {
+    next(excludeId?: string): Phrase {
+      if (pool.length === 0) return PHRASES[0];
+      if (bag.length === 0) {
+        bag = shuffleArray(pool);
+        // Prevent the first item of the fresh bag from matching the just-shown phrase
+        if (bag.length > 1 && excludeId && bag[bag.length - 1].id === excludeId) {
+          const swapIdx = Math.floor(Math.random() * (bag.length - 1));
+          const lastIdx = bag.length - 1;
+          [bag[swapIdx], bag[lastIdx]] = [bag[lastIdx], bag[swapIdx]];
+        }
+      }
+      return bag.pop() ?? pool[0];
+    },
+  };
+}

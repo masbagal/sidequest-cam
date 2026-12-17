@@ -3,7 +3,7 @@ import { applyBayerDither4Color, applyScanlineMonoTone, shapePortraitLuminance }
 import { computeCoverCrop, TARGET_ASPECT } from './crop';
 import { isIosDevice } from './export';
 import { DEFAULT_PALETTE_ID, getPalette, PALETTES } from './palettes';
-import { getPhrasesByVibe, getRandomPhrase, PHRASES } from './phrases';
+import { createPhraseDeck, getPhrasesByVibe, getRandomPhrase, PHRASES } from './phrases';
 import { formatExportFilename, formatShotCode } from './storage';
 import { wrapText } from './text';
 import { isNewerDeploy } from './updater';
@@ -108,6 +108,23 @@ describe('phrases', () => {
 		for (let i = 0; i < 20; i++) {
 			expect(getRandomPhrase(first.id, 'battle').id).not.toBe(first.id);
 		}
+	});
+
+	it('visits every phrase once per cycle in the Fisher-Yates shuffle deck with zero duplicates', () => {
+		const deck = createPhraseDeck(PHRASES);
+		const seen = new Set<string>();
+		let lastId: string | undefined;
+
+		for (let i = 0; i < PHRASES.length; i++) {
+			const drawn = deck.next(lastId);
+			seen.add(drawn.id);
+			lastId = drawn.id;
+		}
+		expect(seen.size).toBe(PHRASES.length);
+
+		// First draw of the next reshuffled bag must not repeat the last phrase of the prior bag
+		const nextCycleFirst = deck.next(lastId);
+		expect(nextCycleFirst.id).not.toBe(lastId);
 	});
 });
 
