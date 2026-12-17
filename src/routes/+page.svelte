@@ -766,14 +766,14 @@
 				<!-- Minimal Floating Review Controls -->
 				<div class="review-controls">
 					<div class="gb-dialog caption-bar">
-						<input
-							type="text"
+						<textarea
 							class="caption-input"
+							rows={2}
 							bind:value={captionText}
 							maxlength={84}
 							placeholder="Type your RPG line..."
 							aria-label="Edit cutscene phrase"
-						/>
+						></textarea>
 						<button
 							type="button"
 							class="mini-tool"
@@ -973,6 +973,7 @@
 		font-size: 4.848cqw; /* 48 / 990 — identical chars/line to baked PNG on every screen width */
 		line-height: 1.4167; /* 68 / 48 */
 		color: var(--gb-3);
+		white-space: pre-line;
 		word-break: break-word;
 	}
 
@@ -1315,6 +1316,7 @@
 		color: var(--gb-3);
 		font-size: 12px;
 		line-height: 1.35;
+		white-space: pre-line;
 	}
 
 	.phrase-row.selected {
@@ -1418,11 +1420,13 @@
 	.caption-input {
 		flex: 1 1 auto;
 		min-width: 0;
-		padding: 6px 8px;
+		padding: 4px 6px;
 		border: 0;
 		background: transparent;
 		color: var(--gb-3);
 		font-size: 13px;
+		line-height: 1.3;
+		resize: none;
 	}
 
 	.caption-input:focus {

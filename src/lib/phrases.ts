@@ -50,7 +50,7 @@ export const PHRASES: readonly Phrase[] = [
   { id: "ev-7", vibe: "everyday", text: "Time moves a little slower here." },
   { id: "ev-8", vibe: "everyday", text: "The air feels different here." },
   { id: "ev-9", vibe: "everyday", text: "Key item missing: The Plan." },
-  { id: "ev-10", vibe: "everyday", text: "Check bank balance? > LATER" },
+  { id: "ev-10", vibe: "everyday", text: "Check bank balance?\n> LATER" },
   { id: "ev-11", vibe: "everyday", text: "Status: Pretending to Listen." },
   { id: "ev-12", vibe: "everyday", text: "This counts as an errand. Legally." },
   {
@@ -81,7 +81,7 @@ export const PHRASES: readonly Phrase[] = [
     vibe: "food",
     text: "Half of this is poisoned. You accept your fate.",
   },
-  { id: "fd-8", vibe: "food", text: "Order another? > YES / YES" },
+  { id: "fd-8", vibe: "food", text: "Order another?\n> YES / YES" },
   { id: "fd-9", vibe: "food", text: "Loot: Questionable Leftovers." },
   { id: "fd-10", vibe: "food", text: "Ailment: Too Full to Move." },
   { id: "fd-11", vibe: "food", text: "It tastes like a bribe that worked." },
@@ -111,7 +111,7 @@ export const PHRASES: readonly Phrase[] = [
   },
   { id: "pt-8", vibe: "party", text: "Buff expired: Adult Supervision." },
   { id: "pt-9", vibe: "party", text: "Bag full. Dropped: Dignity." },
-  { id: "pt-10", vibe: "party", text: "Trust this person? [Y] / [N]" },
+  { id: "pt-10", vibe: "party", text: "Trust this person?\n[Y] / [N]" },
   { id: "pt-11", vibe: "party", text: "Title unlocked: Worst Influence." },
   { id: "pt-12", vibe: "party", text: '"Relax. I have a terrible plan."' },
   { id: "pt-13", vibe: "party", text: '"I didn\'t agree to this quest."' },
@@ -131,7 +131,7 @@ export const PHRASES: readonly Phrase[] = [
   { id: "bt-7", vibe: "battle", text: "Your wallet took heavy damage." },
   { id: "bt-8", vibe: "battle", text: "You skipped your turn." },
   { id: "bt-9", vibe: "battle", text: "Equipped: Unearned Confidence." },
-  { id: "bt-10", vibe: "battle", text: "Fight or Flight? > FREEZE" },
+  { id: "bt-10", vibe: "battle", text: "Fight or Flight?\n> FREEZE" },
   { id: "bt-11", vibe: "battle", text: "Boss music started. Source unknown." },
   { id: "bt-12", vibe: "battle", text: '"Our eyes met. You know the rules."' },
   {
@@ -154,7 +154,7 @@ export const PHRASES: readonly Phrase[] = [
   },
   { id: "dr-6", vibe: "dramatic", text: "You chose to ignore the warning." },
   { id: "dr-7", vibe: "dramatic", text: "Destiny knocked. You let it ring." },
-  { id: "dr-8", vibe: "dramatic", text: "Skip cutscene? [UNAVAILABLE]" },
+  { id: "dr-8", vibe: "dramatic", text: "Skip cutscene?\n[UNAVAILABLE]" },
   { id: "dr-9", vibe: "dramatic", text: "System: Tomorrow still exists." },
   {
     id: "dr-10",
@@ -194,7 +194,7 @@ export const PHRASES: readonly Phrase[] = [
     text: "It refuses to acknowledge your presence.",
   },
   { id: "od-4", vibe: "oddities", text: "A small creature is judging you." },
-  { id: "od-5", vibe: "oddities", text: "Pet the creature? > YES" },
+  { id: "od-5", vibe: "oddities", text: "Pet the creature?\n> YES" },
   { id: "od-6", vibe: "oddities", text: "Status: Suspiciously Awake." },
   {
     id: "od-7",

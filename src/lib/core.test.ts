@@ -176,6 +176,11 @@ describe('wrapText', () => {
 		const lines = wrapText('AAAAAAAAAAAA', 50, fixedWidth, 3);
 		expect(lines).toEqual(['AAAAA', 'AAAAA', 'AA']);
 	});
+
+	it('preserves explicit newlines for two-line choice prompts', () => {
+		const lines = wrapText('Trust this person?\n[Y] / [N]', 300, fixedWidth, 3);
+		expect(lines).toEqual(['Trust this person?', '[Y] / [N]']);
+	});
 });
 
 describe('storage formatters', () => {
