@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { applyBayerDither4Color, shapePortraitLuminance } from './bayer';
-import { CARTRIDGES, getCartridge } from './cartridges';
 import { computeCoverCrop, TARGET_ASPECT } from './crop';
-import { getPalette, getThemeTokens, PALETTES } from './palettes';
+import { DEFAULT_PALETTE_ID, getPalette, PALETTES } from './palettes';
 import { getPhrasesByVibe, getRandomPhrase, PHRASES } from './phrases';
-import { formatMemoryDate } from './renderer';
 import { formatExportFilename, formatShotCode } from './storage';
 import { wrapText } from './text';
 
-describe('palettes & bayar-sendiri themes', () => {
-	it('defines 3 starter softened-GBC palettes with Light and Dark modes + 4 RGB stops', () => {
-		expect(PALETTES).toHaveLength(3);
+describe('Lospec Game Boy palettes', () => {
+	it('defines 7 curated 4-color Lospec GB palettes with valid RGB stops', () => {
+		expect(PALETTES).toHaveLength(7);
+		expect(DEFAULT_PALETTE_ID).toBe('ice-cream');
 		for (const palette of PALETTES) {
 			expect(palette.stops).toHaveLength(4);
 			expect(palette.rgbStops).toHaveLength(4);
-			expect(palette.modes.light.bg1).toBeTruthy();
-			expect(palette.modes.dark.bg1).toBeTruthy();
 			for (const rgb of palette.rgbStops) {
 				expect(rgb).toHaveLength(3);
 				for (const channel of rgb) {
@@ -26,20 +23,12 @@ describe('palettes & bayar-sendiri themes', () => {
 		}
 	});
 
-	it('matches exact bayar-sendiri Paper & Gold light and dark tokens', () => {
-		const paperGold = getPalette('paper-gold');
-		expect(getThemeTokens(paperGold, 'light')).toMatchObject({
-			bg1: '#eae6d8',
-			text: '#1a1d24',
-			accent: '#b8863f',
-			divider: '#4a5164'
-		});
-		expect(getThemeTokens(paperGold, 'dark')).toMatchObject({
-			bg1: '#1a1d24',
-			text: '#eae6d8',
-			accent: '#d1a05a',
-			divider: '#4a5164'
-		});
+	it('includes exact official hex stops for Ice Cream GB, Kirokaze, Nostalgia, Spacehaze, and Coldfire GB', () => {
+		expect(getPalette('ice-cream').stops).toEqual(['#fff6d3', '#f9a875', '#eb6b6f', '#7c3f58']);
+		expect(getPalette('kirokaze').stops).toEqual(['#e2f3e4', '#94e344', '#46878f', '#332c50']);
+		expect(getPalette('nostalgia').stops).toEqual(['#d0d058', '#a0a840', '#708028', '#405010']);
+		expect(getPalette('spacehaze').stops).toEqual(['#f8e3c4', '#cc3495', '#6b1fb1', '#0b0630']);
+		expect(getPalette('coldfire').stops).toEqual(['#f6c6a8', '#d17c7c', '#5b768d', '#46425e']);
 	});
 });
 
@@ -47,12 +36,11 @@ describe('bayer 4x4 dithering', () => {
 	it('lifts dim indoor midtones while clamping to [0, 1]', () => {
 		expect(shapePortraitLuminance(0, 0, 0)).toBeGreaterThanOrEqual(0);
 		expect(shapePortraitLuminance(255, 255, 255)).toBe(1);
-		// Mid-gray (0.5 raw) should be gently lifted above 0.5 for face readability
 		expect(shapePortraitLuminance(128, 128, 128)).toBeGreaterThan(0.5);
 	});
 
-	it('quantizes every pixel strictly into the active 4 palette RGB stops', () => {
-		const palette = getPalette('dmg-sage');
+	it('quantizes every pixel strictly into the active 4 Lospec palette RGB stops', () => {
+		const palette = getPalette('kirokaze');
 		const allowed = new Set(palette.rgbStops.map(([r, g, b]) => `${r},${g},${b}`));
 
 		const width = 8;
@@ -75,15 +63,7 @@ describe('bayer 4x4 dithering', () => {
 			expect(data[i * 4 + 3]).toBe(255);
 			seen.add(key);
 		}
-		// Full gradient should hit all 4 stops
 		expect(seen.size).toBe(4);
-	});
-});
-
-describe('cartridges', () => {
-	it('defines all 3 MVP cartridges', () => {
-		expect(CARTRIDGES.map((c) => c.id)).toEqual(['cutscene', 'field-hud', 'dither-slip']);
-		expect(getCartridge('dither-slip').slotCode).toBe('ROM-03');
 	});
 });
 
@@ -148,11 +128,10 @@ describe('wrapText', () => {
 	});
 });
 
-describe('formatters', () => {
-	it('formats shot codes, export filenames, and memory dates', () => {
+describe('storage formatters', () => {
+	it('formats shot codes and export filenames with 4-digit padding', () => {
 		expect(formatShotCode(1)).toBe('IMG_0001');
 		expect(formatShotCode(42)).toBe('IMG_0042');
 		expect(formatExportFilename(7)).toBe('sidequest-0007.png');
-		expect(formatMemoryDate(new Date(2026, 11, 17))).toBe('17 DEC 2026');
 	});
 });

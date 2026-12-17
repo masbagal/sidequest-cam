@@ -6,74 +6,12 @@
 	font-display: swap;
 }
 
-/* ============================================================
-   Palette #1: Paper & Gold — exact bayar-sendiri Light + Dark
-   ============================================================ */
-:root,
-[data-palette='paper-gold'][data-theme='light'] {
-	--color-bg-1: #eae6d8; /* paper */
-	--color-bg-0: #ded7c4; /* surface */
-	--color-bg-2: #d3cbb4; /* mantle */
-	--color-text: #1a1d24; /* ink */
-	--color-theme-1: #b8863f; /* gold */
-	--color-divider: #4a5164; /* slate */
-	--color-error: #a5432c; /* dim red */
-}
-
-[data-palette='paper-gold'][data-theme='dark'] {
-	--color-bg-1: #1a1d24; /* ink */
-	--color-bg-0: #242833; /* surface */
-	--color-bg-2: #12141a; /* mantle */
-	--color-text: #eae6d8; /* paper */
-	--color-theme-1: #d1a05a; /* brightened gold */
-	--color-divider: #4a5164; /* slate */
-	--color-error: #c65a3f; /* brightened red */
-}
-
-/* ============================================================
-   Palette #2: Soft DMG Sage — Light + Dark
-   ============================================================ */
-[data-palette='dmg-sage'][data-theme='light'] {
-	--color-bg-1: #e4e8d5;
-	--color-bg-0: #d5dcc1;
-	--color-bg-2: #c4ceab;
-	--color-text: #1b241d;
-	--color-theme-1: #8ca072;
-	--color-divider: #485c45;
-	--color-error: #9c4a3a;
-}
-
-[data-palette='dmg-sage'][data-theme='dark'] {
-	--color-bg-1: #1b241d;
-	--color-bg-0: #243026;
-	--color-bg-2: #121914;
-	--color-text: #e4e8d5;
-	--color-theme-1: #a5ba89;
-	--color-divider: #485c45;
-	--color-error: #c26351;
-}
-
-/* ============================================================
-   Palette #3: Warm Dusk Berry — Light + Dark
-   ============================================================ */
-[data-palette='dusk-berry'][data-theme='light'] {
-	--color-bg-1: #efe5dc;
-	--color-bg-0: #e3d3c6;
-	--color-bg-2: #d5c1b2;
-	--color-text: #1f1924;
-	--color-theme-1: #c97b63;
-	--color-divider: #5d4a66;
-	--color-error: #a93f3b;
-}
-
-[data-palette='dusk-berry'][data-theme='dark'] {
-	--color-bg-1: #1f1924;
-	--color-bg-0: #2a2231;
-	--color-bg-2: #151119;
-	--color-text: #efe5dc;
-	--color-theme-1: #de9179;
-	--color-divider: #5d4a66;
-	--color-error: #cc5954;
+/* Default Lospec GB Palette: Ice Cream GB (overridden inline via CSS vars from palettes.ts) */
+:root {
+	--gb-0: #fff6d3; /* lightest: paper, dialog fill, reticles, A button */
+	--gb-1: #f9a875; /* light-mid: outer dots, hard-offset frame shadow */
+	--gb-2: #eb6b6f; /* dark-mid: secondary accent / dither midtone */
+	--gb-3: #7c3f58; /* darkest: ink, borders, text, A glyph */
 }
 
 *,
@@ -88,31 +26,16 @@ body {
 	margin: 0;
 	padding: 0;
 	width: 100%;
-	min-height: 100dvh;
-	background-color: var(--color-bg-1);
-	color: var(--color-text);
+	height: 100dvh;
+	overflow: hidden;
+	background-color: var(--gb-0);
+	color: var(--gb-3);
 	font-family: 'Departure Mono', monospace;
 	-webkit-font-smoothing: none;
 	font-smooth: never;
 	text-rendering: optimizeSpeed;
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
-}
-
-/* Crisp pixel dot-grid background from bayar-sendiri */
-.body-bg {
-	position: fixed;
-	inset: 0;
-	z-index: 0;
-	opacity: 0.06;
-	background-color: var(--color-text);
-	-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect x='7' y='7' width='2' height='2'/%3E%3C/svg%3E");
-	mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect x='7' y='7' width='2' height='2'/%3E%3C/svg%3E");
-	-webkit-mask-size: 16px 16px;
-	mask-size: 16px 16px;
-	-webkit-mask-repeat: repeat;
-	mask-repeat: repeat;
-	pointer-events: none;
 }
 
 button,
@@ -129,135 +52,56 @@ button {
 	user-select: none;
 }
 
-/* Doubled-Border JRPG Panel — exact bayar-sendiri pattern */
-.panel {
-	position: relative;
-	border: 2px solid var(--color-text);
-	background: var(--color-bg-1);
-	color: var(--color-text);
+/* Crisp dotted-paper Game Boy outer margin (matches reference screenshot) */
+.dot-paper {
+	background-color: var(--gb-0);
+	background-image: radial-gradient(var(--gb-1) 1.5px, transparent 1.5px);
+	background-size: 10px 10px;
 }
 
-.panel::before {
+/* Doubled-border JRPG Cutscene Dialog Box (matches reference screenshot) */
+.gb-dialog {
+	position: relative;
+	background: var(--gb-0);
+	color: var(--gb-3);
+	border: 3px solid var(--gb-3);
+	box-shadow: 5px 5px 0 var(--gb-1);
+}
+
+.gb-dialog::before {
 	content: '';
 	position: absolute;
 	inset: 4px;
-	border: 1px solid var(--color-divider);
+	border: 2px solid var(--gb-3);
 	pointer-events: none;
 }
 
-/* Tactile Retro Action Button — bayar-sendiri dither-shadow press */
-.retro-btn {
-	position: relative;
+/* Crisp compact pixel pill button */
+.gb-pill {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
-	padding: 0.72rem 1rem;
+	padding: 6px 10px;
+	border: 2px solid var(--gb-3);
+	background: var(--gb-0);
+	color: var(--gb-3);
+	box-shadow: 3px 3px 0 var(--gb-3);
+	font-size: 11px;
+	letter-spacing: 0.06em;
 	text-transform: uppercase;
-	border: 2px solid var(--color-text);
-	background-color: var(--color-bg-1);
-	color: var(--color-text);
-	background-image: url("data:image/svg+xml,%3Csvg width='52' height='26' viewBox='0 0 52 26' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%231a1d24' fill-opacity='0.06'%3E%3Cpath d='M10 10c0-2.21-1.79-4-4-4-3.314 0-6-2.686-6-6h2c0 2.21 1.79 4 4 4 3.314 0 6 2.686 6 6 0 2.21 1.79 4 4 4 3.314 0 6 2.686 6 6 0 2.21 1.79 4 4 4v2c-3.314 0-6-2.686-6-6 0-2.21-1.79-4-4-4-3.314 0-6-2.686-6-6zm25.464-1.95l8.486 8.486-1.414 1.414-8.486-8.486 1.414-1.414z' /%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
-	font-size: 12px;
-	letter-spacing: 0.05em;
-	isolation: isolate;
 }
 
-.retro-btn::before {
-	content: '';
-	height: 100%;
-	width: 100%;
-	top: 6px;
-	left: 5px;
-	position: absolute;
-	z-index: -1;
-	background-color: var(--color-bg-1);
-	background-image: url("data:image/svg+xml,%3Csvg width='12' height='12' viewBox='0 0 12 12' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%231a1d24' fill-opacity='0.85' fill-rule='evenodd'%3E%3Cpath d='M10 0h2L0 12V10zM12 10v2H10z'/%3E%3C/g%3E%3C/svg%3E");
-	border: 1px solid var(--color-divider);
-	pointer-events: none;
+.gb-pill:active {
+	transform: translate(3px, 3px);
+	box-shadow: none;
 }
 
-.retro-btn:active {
-	transform: translate(5px, 4px);
-}
-
-.retro-btn:active::before {
-	display: none;
-}
-
-.retro-btn.secondary {
-	background-color: var(--color-text);
-	color: var(--color-bg-1);
-	background-image: none;
-}
-
-.retro-btn.accent {
-	background-color: var(--color-theme-1);
-	color: #1a1d24;
-	background-image: none;
-}
-
-/* Octagonal Pixel Shutter — exact bayar-sendiri shape & dither offset shadow */
-.shutter-wrap {
-	position: relative;
-	display: inline-block;
-	isolation: isolate;
-}
-
-.shutter {
-	--octagon: polygon(
-		30% 0%,
-		70% 0%,
-		100% 30%,
-		100% 70%,
-		70% 100%,
-		30% 100%,
-		0% 70%,
-		0% 30%
-	);
-	width: 80px;
-	height: 80px;
-	padding: 0;
-	border-radius: 0;
-	clip-path: var(--octagon);
-	border: 2px solid var(--color-text);
-	background-color: var(--color-bg-1);
-	background-image: url("data:image/svg+xml,%3Csvg width='52' height='26' viewBox='0 0 52 26' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%231a1d24' fill-opacity='0.06'%3E%3Cpath d='M10 10c0-2.21-1.79-4-4-4-3.314 0-6-2.686-6-6h2c0 2.21 1.79 4 4 4 3.314 0 6 2.686 6 6 0 2.21 1.79 4 4 4 3.314 0 6 2.686 6 6 0 2.21 1.79 4 4 4v2c-3.314 0-6-2.686-6-6 0-2.21-1.79-4-4-4-3.314 0-6-2.686-6-6zm25.464-1.95l8.486 8.486-1.414 1.414-8.486-8.486 1.414-1.414z' /%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
-	outline: none;
-	position: relative;
-	display: block;
-}
-
-.shutter-wrap::before {
-	content: '';
-	height: 100%;
-	width: 100%;
-	top: 8px;
-	left: 6px;
-	position: absolute;
-	z-index: -1;
-	clip-path: polygon(
-		30% 0%,
-		70% 0%,
-		100% 30%,
-		100% 70%,
-		70% 100%,
-		30% 100%,
-		0% 70%,
-		0% 30%
-	);
-	background-color: var(--color-bg-1);
-	background-image: url("data:image/svg+xml,%3Csvg width='12' height='12' viewBox='0 0 12 12' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%231a1d24' fill-opacity='0.85' fill-rule='evenodd'%3E%3Cpath d='M10 0h2L0 12V10zM12 10v2H10z'/%3E%3C/g%3E%3C/svg%3E");
-	border: 1px solid var(--color-divider);
-	pointer-events: none;
-}
-
-.shutter:active {
-	transform: translate(6px, 4px);
-}
-
-.shutter-wrap:has(.shutter:active)::before {
-	opacity: 0;
+.gb-pill.inverted,
+.gb-pill[aria-pressed='true'] {
+	background: var(--gb-3);
+	color: var(--gb-0);
+	box-shadow: 3px 3px 0 var(--gb-1);
 }
 
 /* Stepped JRPG Continue Caret Blink */
@@ -277,10 +121,9 @@ button {
 	animation: caret-blink 900ms steps(1) infinite;
 }
 
-/* bayar-sendiri punchy shutter flash */
 @keyframes shutter-flash {
 	0% {
-		filter: brightness(8);
+		filter: brightness(6);
 	}
 	100% {
 		filter: brightness(1);
