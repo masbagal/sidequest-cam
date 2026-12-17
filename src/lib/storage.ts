@@ -1,7 +1,10 @@
 import { DEFAULT_PALETTE_ID, PALETTES, type PaletteId } from './palettes';
 
+export type FilterMode = 'dither' | 'scanline';
+
 const SHOT_COUNT_KEY = 'sidequest-cam:shot-count';
 const PALETTE_KEY = 'sidequest-cam:gb-palette';
+const FILTER_MODE_KEY = 'sidequest-cam:filter-mode';
 
 const VALID_PALETTES = new Set<string>(PALETTES.map((p) => p.id));
 
@@ -38,6 +41,24 @@ export function readStoredPalette(): PaletteId {
 export function saveStoredPalette(paletteId: PaletteId): void {
 	try {
 		window.localStorage.setItem(PALETTE_KEY, paletteId);
+	} catch {
+		// Ignore storage errors
+	}
+}
+
+export function readStoredFilterMode(): FilterMode {
+	try {
+		const raw = window.localStorage.getItem(FILTER_MODE_KEY);
+		if (raw === 'dither' || raw === 'scanline') return raw;
+	} catch {
+		// Ignore storage errors
+	}
+	return 'scanline';
+}
+
+export function saveStoredFilterMode(mode: FilterMode): void {
+	try {
+		window.localStorage.setItem(FILTER_MODE_KEY, mode);
 	} catch {
 		// Ignore storage errors
 	}

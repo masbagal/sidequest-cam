@@ -1,6 +1,9 @@
 export type PaletteId =
 	| 'ice-cream'
 	| 'coldfire'
+	| 'coral-4'
+	| 'honeygb'
+	| 'purpledawn'
 	| 'nostalgia'
 	| 'kirokaze'
 	| 'spacehaze'
@@ -72,6 +75,24 @@ export const PALETTES: readonly GbPalette[] = [
 		'#d17c7c',
 		'#5b768d',
 		'#46425e'
+	]),
+	makePalette('coral-4', 'Coral 4', 'CORAL 4', 'Yousurname', [
+		'#ffd0a4',
+		'#f4949c',
+		'#7c9aac',
+		'#68518a'
+	]),
+	makePalette('honeygb', 'HoneyGB', 'HONEY GB', 'AnubiArts', [
+		'#e9f5da',
+		'#f0b695',
+		'#877286',
+		'#3e3a42'
+	]),
+	makePalette('purpledawn', 'PurpleDawn', 'PURPLEDAWN', 'WildLeoKnight', [
+		'#eefded',
+		'#9a7bbc',
+		'#2d757e',
+		'#001b2e'
 	]),
 	makePalette('nostalgia', 'Nostalgia', 'NOSTALGIA', 'WildLeoKnight', [
 		'#d0d058',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyBayerDither4Color, shapePortraitLuminance } from './bayer';
+import { applyBayerDither4Color, applyScanlineMonoTone, shapePortraitLuminance } from './bayer';
 import { computeCoverCrop, TARGET_ASPECT } from './crop';
 import { DEFAULT_PALETTE_ID, getPalette, PALETTES } from './palettes';
 import { getPhrasesByVibe, getRandomPhrase, PHRASES } from './phrases';
@@ -7,8 +7,8 @@ import { formatExportFilename, formatShotCode } from './storage';
 import { wrapText } from './text';
 
 describe('Lospec Game Boy palettes', () => {
-	it('defines 7 curated 4-color Lospec GB palettes with valid RGB stops', () => {
-		expect(PALETTES).toHaveLength(7);
+	it('defines 10 curated 4-color Lospec GB palettes with valid RGB stops', () => {
+		expect(PALETTES).toHaveLength(10);
 		expect(DEFAULT_PALETTE_ID).toBe('ice-cream');
 		for (const palette of PALETTES) {
 			expect(palette.stops).toHaveLength(4);
@@ -23,12 +23,15 @@ describe('Lospec Game Boy palettes', () => {
 		}
 	});
 
-	it('includes exact official hex stops for Ice Cream GB, Kirokaze, Nostalgia, Spacehaze, and Coldfire GB', () => {
+	it('includes exact official hex stops for requested Lospec GB palettes', () => {
 		expect(getPalette('ice-cream').stops).toEqual(['#fff6d3', '#f9a875', '#eb6b6f', '#7c3f58']);
 		expect(getPalette('kirokaze').stops).toEqual(['#e2f3e4', '#94e344', '#46878f', '#332c50']);
 		expect(getPalette('nostalgia').stops).toEqual(['#d0d058', '#a0a840', '#708028', '#405010']);
 		expect(getPalette('spacehaze').stops).toEqual(['#f8e3c4', '#cc3495', '#6b1fb1', '#0b0630']);
 		expect(getPalette('coldfire').stops).toEqual(['#f6c6a8', '#d17c7c', '#5b768d', '#46425e']);
+		expect(getPalette('purpledawn').stops).toEqual(['#eefded', '#9a7bbc', '#2d757e', '#001b2e']);
+		expect(getPalette('coral-4').stops).toEqual(['#ffd0a4', '#f4949c', '#7c9aac', '#68518a']);
+		expect(getPalette('honeygb').stops).toEqual(['#e9f5da', '#f0b695', '#877286', '#3e3a42']);
 	});
 });
 
@@ -64,6 +67,26 @@ describe('bayer 4x4 dithering', () => {
 			seen.add(key);
 		}
 		expect(seen.size).toBe(4);
+	});
+
+	it('applies palette-tinted monochrome with periodic horizontal TV scanline darkening', () => {
+		const palette = getPalette('ice-cream');
+		const width = 4;
+		const height = 6;
+		const data = new Uint8ClampedArray(width * height * 4);
+		// Fill solid white so scanline rows vs clear rows are directly comparable
+		data.fill(255);
+
+		applyScanlineMonoTone(data, width, height, palette.rgbStops[0], palette.rgbStops[3], 6, 2);
+
+		// Row 0 is a scanline row (darkened); Row 3 is an un-darkened highlight row matching c0
+		const row0R = data[0];
+		const row3R = data[3 * width * 4];
+		const row3G = data[3 * width * 4 + 1];
+		const row3B = data[3 * width * 4 + 2];
+
+		expect([row3R, row3G, row3B]).toEqual([...palette.rgbStops[0]]);
+		expect(row0R).toBeLessThan(row3R);
 	});
 });
 
