@@ -101,11 +101,13 @@
 	function selectPalette(id: PaletteId) {
 		paletteId = id;
 		saveStoredPalette(id);
+		themeOpen = false;
 	}
 
 	function selectFilterMode(nextMode: FilterMode) {
 		filterMode = nextMode;
 		saveStoredFilterMode(nextMode);
+		themeOpen = false;
 	}
 
 	// Apply active 4-color Lospec GB palette directly to root CSS variables
@@ -1088,10 +1090,11 @@
 	}
 
 	.picker-popover {
-		max-height: 55%;
+		max-height: 62%;
 	}
 
 	.popover-head {
+		flex-shrink: 0;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -1161,23 +1164,20 @@
 	}
 
 	.vibe-tabs {
+		flex-shrink: 0;
 		display: flex;
-		gap: 5px;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	.vibe-tabs::-webkit-scrollbar {
-		display: none;
+		flex-wrap: wrap;
+		gap: 6px;
 	}
 
 	.vibe-chip {
 		flex-shrink: 0;
-		padding: 4px 7px;
+		padding: 5px 8px;
 		border: 2px solid var(--gb-3);
 		background: var(--gb-0);
 		color: var(--gb-3);
 		font-size: 10px;
+		line-height: 1.1;
 		letter-spacing: 0.04em;
 	}
 
@@ -1187,6 +1187,8 @@
 	}
 
 	.phrase-list {
+		flex: 1 1 auto;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 5px;
