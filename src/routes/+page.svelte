@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { applyBayerDither4Color, DITHER_HEIGHT, DITHER_WIDTH } from '$lib/bayer';
+	import { applyBayerDither4Color } from '$lib/bayer';
 	import {
 		classifyCameraError,
 		requestCameraStream,
@@ -7,20 +7,9 @@
 		type CameraErrorInfo,
 		type FacingMode
 	} from '$lib/camera';
-	import {
-		CARTRIDGES,
-		DEFAULT_CARTRIDGE_ID,
-		type CartridgeId
-	} from '$lib/cartridges';
 	import { computeCoverCrop } from '$lib/crop';
 	import { exportCanvasArtifact } from '$lib/export';
-	import {
-		getPalette,
-		getThemeTokens,
-		PALETTES,
-		type PaletteId,
-		type ThemeMode
-	} from '$lib/palettes';
+	import { getPalette, PALETTES, type PaletteId } from '$lib/palettes';
 	import {
 		getPhrasesByVibe,
 		getRandomPhrase,
@@ -31,21 +20,19 @@
 	import {
 		captureImageToCanvas,
 		captureVideoToCanvas,
-		formatMemoryDate,
 		renderArtifact
 	} from '$lib/renderer';
 	import {
 		formatExportFilename,
-		formatShotCode,
 		incrementShotCount,
-		readShotCount,
 		readStoredPalette,
-		readStoredThemeMode,
-		saveStoredPalette,
-		saveStoredThemeMode
+		saveStoredPalette
 	} from '$lib/storage';
 
 	type AppMode = 'viewfinder' | 'review';
+
+	const LIVE_DITHER_W = 198;
+	const LIVE_DITHER_H = 366;
 
 	const VIBE_KEYS: readonly VibeTag[] = [
 		'everyday',
@@ -57,17 +44,15 @@
 		'classics'
 	];
 
-	// App & Theme state (persisted in localStorage, respecting OS dark/light by default)
+	// App & Lospec GB Palette state
 	let mode = $state<AppMode>('viewfinder');
 	let paletteId = $state<PaletteId>(readStoredPalette());
-	let themeMode = $state<ThemeMode>(readStoredThemeMode());
-	let cartridgeId = $state<CartridgeId>(DEFAULT_CARTRIDGE_ID);
 	let facingMode = $state<FacingMode>('environment');
-	let themeDrawerOpen = $state(false);
+	let themeOpen = $state(false);
 
-	// Camera state
+	// Camera & always-dither live canvas state
 	let videoEl = $state<HTMLVideoElement | null>(null);
-	let ditherPreviewCanvas = $state<HTMLCanvasElement | null>(null);
+	let liveDitherCanvas = $state<HTMLCanvasElement | null>(null);
 	let cameraReady = $state(false);
 	let cameraLoading = $state(true);
 	let cameraError = $state<CameraErrorInfo | null>(null);
@@ -78,15 +63,12 @@
 	let flashActive = $state(false);
 	let rawFrameCanvas = $state<HTMLCanvasElement | null>(null);
 	let previewCanvas = $state<HTMLCanvasElement | null>(null);
-	let shotCount = $state(readShotCount());
 	let capturedShotNumber = $state(1);
-	let capturedAt = $state<Date>(new Date());
 
-	// Cutscene & Field HUD state
+	// Always-Cutscene dialogue state
 	const initialPhrase = getRandomPhrase();
 	let currentPhrase = $state<Phrase>(initialPhrase);
 	let captionText = $state(initialPhrase.text);
-	let fieldTag = $state('');
 	let pickerOpen = $state(false);
 	let selectedVibe = $state<VibeTag | 'all'>('all');
 
@@ -95,35 +77,21 @@
 	let statusToast = $state<string | null>(null);
 	let toastTimer: number | null = null;
 
-	// Hidden file input for photo import / desktop fallback
+	// Hidden photo-roll file input
 	let fileInputEl = $state<HTMLInputElement | null>(null);
 
 	const activePalette = $derived(getPalette(paletteId));
-	const activeTokens = $derived(getThemeTokens(activePalette, themeMode));
 	const filteredPhrases = $derived(
 		selectedVibe === 'all' ? getPhrasesByVibe() : getPhrasesByVibe(selectedVibe)
 	);
-	const nextShotLabel = $derived(formatShotCode(shotCount + 1));
-	const nextMemoryNum = $derived(String(shotCount + 1).padStart(3, '0'));
-	const liveClockLabel = $derived.by(() => {
-		const d = capturedAt;
-		const yyyy = d.getFullYear();
-		const mm = String(d.getMonth() + 1).padStart(2, '0');
-		const dd = String(d.getDate()).padStart(2, '0');
-		const hh = String(d.getHours()).padStart(2, '0');
-		const min = String(d.getMinutes()).padStart(2, '0');
-		return `${yyyy}.${mm}.${dd} ${hh}:${min}`;
-	});
 
 	function showToast(message: string) {
 		statusToast = message;
-		if (toastTimer !== null) {
-			window.clearTimeout(toastTimer);
-		}
+		if (toastTimer !== null) window.clearTimeout(toastTimer);
 		toastTimer = window.setTimeout(() => {
 			statusToast = null;
 			toastTimer = null;
-		}, 2200);
+		}, 2000);
 	}
 
 	function selectPalette(id: PaletteId) {
@@ -131,23 +99,18 @@
 		saveStoredPalette(id);
 	}
 
-	function selectThemeMode(nextMode: ThemeMode) {
-		themeMode = nextMode;
-		saveStoredThemeMode(nextMode);
-	}
-
-	function toggleThemeDrawer() {
-		themeDrawerOpen = !themeDrawerOpen;
-		if (themeDrawerOpen) pickerOpen = false;
-	}
-
-	// Sync palette + light/dark mode to <html> attributes and browser theme-color
+	// Apply active 4-color Lospec GB palette directly to root CSS variables
 	$effect(() => {
-		document.documentElement.dataset.palette = paletteId;
-		document.documentElement.dataset.theme = themeMode;
+		const [c0, c1, c2, c3] = activePalette.stops;
+		const root = document.documentElement;
+		root.style.setProperty('--gb-0', c0);
+		root.style.setProperty('--gb-1', c1);
+		root.style.setProperty('--gb-2', c2);
+		root.style.setProperty('--gb-3', c3);
+
 		const themeMeta = document.querySelector('meta[name="theme-color"]');
 		if (themeMeta) {
-			themeMeta.setAttribute('content', activeTokens.bg1);
+			themeMeta.setAttribute('content', c0);
 		}
 	});
 
@@ -156,9 +119,7 @@
 		stopMediaStream(activeStream);
 		activeStream = null;
 		cameraReady = false;
-		if (videoEl) {
-			videoEl.srcObject = null;
-		}
+		if (videoEl) videoEl.srcObject = null;
 	}
 
 	async function startCamera(targetFacing: FacingMode) {
@@ -171,7 +132,6 @@
 
 		try {
 			const stream = await requestCameraStream(targetFacing);
-
 			if (requestId !== cameraRequestSeq || mode !== 'viewfinder' || document.hidden) {
 				stopMediaStream(stream);
 				return;
@@ -193,7 +153,7 @@
 		}
 	}
 
-	// Camera lifecycle: start/stop on mode/facingMode/visibilitychange
+	// Manage camera lifecycle & visibilitychange cleanup
 	$effect(() => {
 		const currentMode = mode;
 		const currentFacing = facingMode;
@@ -213,56 +173,64 @@
 		};
 
 		document.addEventListener('visibilitychange', onVisibilityChange);
-
 		return () => {
 			document.removeEventListener('visibilitychange', onVisibilityChange);
 			stopCamera();
 		};
 	});
 
-	// Real-time ~24fps 4x4 ordered Bayer live viewfinder when Dither Slip cartridge is active
+	// Always-on real-time ~25fps 4x4 ordered Bayer dithering loop in viewfinder
 	$effect(() => {
-		if (
-			mode !== 'viewfinder' ||
-			cartridgeId !== 'dither-slip' ||
-			!cameraReady ||
-			!videoEl ||
-			!ditherPreviewCanvas
-		) {
+		if (mode !== 'viewfinder' || !cameraReady || !videoEl || !liveDitherCanvas) {
 			return;
 		}
 
 		const video = videoEl;
-		const canvas = ditherPreviewCanvas;
+		const canvas = liveDitherCanvas;
 		const rgbStops = activePalette.rgbStops;
 		const mirror = facingMode === 'user';
 
-		canvas.width = DITHER_WIDTH;
-		canvas.height = DITHER_HEIGHT;
+		canvas.width = LIVE_DITHER_W;
+		canvas.height = LIVE_DITHER_H;
 		const ctx = canvas.getContext('2d', { willReadFrequently: true });
 		if (!ctx) return;
 
 		let rafId = 0;
 		let lastTick = 0;
-		const FRAME_INTERVAL_MS = 40; // ~25fps — crisp pocket feel, gentle on mobile battery
+		const FRAME_MS = 40;
 
 		const tick = (now: number) => {
 			rafId = window.requestAnimationFrame(tick);
-			if (now - lastTick < FRAME_INTERVAL_MS) return;
+			if (now - lastTick < FRAME_MS) return;
 			if (!video.videoWidth || !video.videoHeight) return;
 			lastTick = now;
 
-			const crop = computeCoverCrop(video.videoWidth, video.videoHeight);
+			const crop = computeCoverCrop(
+				video.videoWidth,
+				video.videoHeight,
+				LIVE_DITHER_W / LIVE_DITHER_H
+			);
+
 			ctx.save();
 			if (mirror) {
-				ctx.translate(DITHER_WIDTH, 0);
+				ctx.translate(LIVE_DITHER_W, 0);
 				ctx.scale(-1, 1);
 			}
-			ctx.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, DITHER_WIDTH, DITHER_HEIGHT);
+			ctx.drawImage(
+				video,
+				crop.sx,
+				crop.sy,
+				crop.sw,
+				crop.sh,
+				0,
+				0,
+				LIVE_DITHER_W,
+				LIVE_DITHER_H
+			);
 			ctx.restore();
 
-			const imgData = ctx.getImageData(0, 0, DITHER_WIDTH, DITHER_HEIGHT);
-			applyBayerDither4Color(imgData.data, DITHER_WIDTH, DITHER_HEIGHT, rgbStops);
+			const imgData = ctx.getImageData(0, 0, LIVE_DITHER_W, LIVE_DITHER_H);
+			applyBayerDither4Color(imgData.data, LIVE_DITHER_W, LIVE_DITHER_H, rgbStops);
 			ctx.putImageData(imgData, 0, 0);
 		};
 
@@ -270,38 +238,18 @@
 		return () => window.cancelAnimationFrame(rafId);
 	});
 
-	// Live clock ticker in viewfinder
-	$effect(() => {
-		if (mode !== 'viewfinder') return;
-		capturedAt = new Date();
-		const id = window.setInterval(() => {
-			capturedAt = new Date();
-		}, 15_000);
-		return () => window.clearInterval(id);
-	});
-
-	// Non-destructive re-render whenever palette, themeMode, cartridge, caption, or fieldTag changes
+	// Non-destructive re-render in review mode whenever palette or caption changes
 	$effect(() => {
 		if (mode !== 'review' || !previewCanvas || !rawFrameCanvas) return;
 
 		const target = previewCanvas;
 		const source = rawFrameCanvas;
 		const pal = activePalette;
-		const tMode = themeMode;
-		const cart = cartridgeId;
 		const text = captionText;
-		const tag = fieldTag;
-		const num = capturedShotNumber;
-		const at = capturedAt;
 
 		void renderArtifact(target, source, {
 			palette: pal,
-			themeMode: tMode,
-			cartridgeId: cart,
-			caption: text,
-			fieldTag: tag,
-			shotCount: num,
-			capturedAt: at
+			caption: text
 		});
 	});
 
@@ -309,7 +257,7 @@
 		facingMode = facingMode === 'environment' ? 'user' : 'environment';
 	}
 
-	function shufflePhrase() {
+	function randomizePhrase() {
 		const vibeFilter = selectedVibe === 'all' ? undefined : selectedVibe;
 		const next = getRandomPhrase(currentPhrase.id, vibeFilter);
 		currentPhrase = next;
@@ -325,22 +273,14 @@
 	function enterReviewWithFrame(frame: HTMLCanvasElement) {
 		rawFrameCanvas = frame;
 		capturedShotNumber = incrementShotCount();
-		shotCount = capturedShotNumber;
-		capturedAt = new Date();
-
-		const fresh = getRandomPhrase(currentPhrase.id);
-		currentPhrase = fresh;
-		captionText = fresh.text;
+		themeOpen = false;
 		pickerOpen = false;
-		themeDrawerOpen = false;
-
 		stopCamera();
 		mode = 'review';
 	}
 
 	function handleShutter() {
 		if (!videoEl || !cameraReady || videoEl.videoWidth === 0) return;
-
 		flashActive = true;
 		const captured = captureVideoToCanvas(videoEl, facingMode === 'user');
 		window.setTimeout(() => {
@@ -350,13 +290,15 @@
 	}
 
 	function handleRetake() {
+		themeOpen = false;
 		pickerOpen = false;
-		themeDrawerOpen = false;
 		rawFrameCanvas = null;
+		// Auto-roll a fresh phrase for the next shot
+		randomizePhrase();
 		mode = 'viewfinder';
 	}
 
-	function openPhotoImport() {
+	function openPhotoChooser() {
 		fileInputEl?.click();
 	}
 
@@ -375,12 +317,12 @@
 		};
 		img.onerror = () => {
 			URL.revokeObjectURL(url);
-			showToast('COULD NOT READ IMAGE');
+			showToast('COULD NOT LOAD PHOTO');
 		};
 		img.src = url;
 	}
 
-	async function handleExport() {
+	async function handleSave() {
 		if (!previewCanvas || exporting) return;
 		exporting = true;
 		try {
@@ -407,424 +349,310 @@
 	onchange={handleFileSelected}
 />
 
-<main class="stage-outer">
-	<div class="camera-app">
+<main class="shell dot-paper">
+	<div class="device-column">
 		{#if mode === 'viewfinder'}
-			<!-- FULL-BLEED 100% VIEWFINDER (bayar-sendiri layout) -->
-			<div class="media-layer" class:flash={flashActive}>
-				<video
-					bind:this={videoEl}
-					class="live-media"
-					class:mirrored={facingMode === 'user'}
-					class:hidden-media={cartridgeId === 'dither-slip' && cameraReady}
-					style:filter={`contrast(${activePalette.photoGrade.contrast}) saturate(${activePalette.photoGrade.saturation})`}
-					autoplay
-					playsinline
-					muted
-				></video>
+			<!-- FRAMED ALWAYS-DITHER ALWAYS-CUTSCENE VIEWFINDER -->
+			<section class="screen-frame" class:flash={flashActive} aria-label="Game Boy camera viewfinder">
+				<!-- Hidden live video source feeding the real-time Bayer dither canvas -->
+				<video bind:this={videoEl} class="source-video" autoplay playsinline muted></video>
 
-				{#if cartridgeId === 'dither-slip'}
-					<canvas
-						bind:this={ditherPreviewCanvas}
-						class="live-media dither-canvas"
-						aria-label="Live 4-color Bayer dither preview"
-					></canvas>
-				{:else}
-					<div
-						class="grade-wash"
-						style:background={activePalette.photoGrade.tintHex}
-						style:opacity={activePalette.photoGrade.tintAlpha}
-						aria-hidden="true"
-					></div>
-				{/if}
-			</div>
+				<canvas
+					bind:this={liveDitherCanvas}
+					class="dither-feed"
+					aria-label="Live 4-color Game Boy dithered camera feed"
+				></canvas>
 
-			<!-- TOP-CENTER DOUBLED-BORDER DIALOG BOX (bayar-sendiri `.panel.instruction` position & shape) -->
-			{#if !cameraError}
-				{#if cartridgeId === 'cutscene'}
-					<button
-						type="button"
-						class="panel instruction"
-						onclick={shufflePhrase}
-						aria-label="Tap to shuffle RPG dialogue preview"
-					>
-						<span>{captionText}</span>
-						<span class="dialog-caret caret-blink" aria-hidden="true">▼</span>
-					</button>
-				{:else if cartridgeId === 'field-hud'}
-					<div class="panel instruction hud-dialog">
-						{#if fieldTag.trim()}
-							<span class="hud-tag-line">{fieldTag.trim().toUpperCase()}</span>
-						{/if}
-						<span class="hud-meta-line">
-							{liveClockLabel} · <strong class="accent-val">{nextShotLabel}</strong>
-						</span>
-					</div>
+				<!-- TOP FULL-WIDTH DOUBLED-BORDER CUTSCENE BOX (tap to randomize phrase) -->
+				<button
+					type="button"
+					class="gb-dialog top-dialog"
+					onclick={randomizePhrase}
+					aria-label="Tap to randomize RPG phrase"
+				>
+					<span class="dialog-copy">{captionText}</span>
+					<span class="dialog-reroll" aria-hidden="true">↻</span>
+				</button>
+
+				<!-- 4 CRISP CORNER RETICLES (reference silhouette) -->
+				{#if !cameraError}
 					<div class="reticles" aria-hidden="true">
-						<span class="r tl"></span>
-						<span class="r tr"></span>
-						<span class="r bl"></span>
-						<span class="r br"></span>
-					</div>
-				{:else}
-					<div class="panel instruction dither-dialog">
-						<span>MEMORY #{nextMemoryNum} · {formatMemoryDate(capturedAt)}</span>
+						<span class="corner tl"></span>
+						<span class="corner tr"></span>
+						<span class="corner bl"></span>
+						<span class="corner br"></span>
 					</div>
 				{/if}
-			{/if}
 
-			<!-- Camera Loading / Error Overlay -->
-			{#if cameraLoading && !cameraReady}
-				<div class="state-overlay">
-					<div class="panel state-card">
-						<p class="state-title">OPENING VIEWFINDER...</p>
-						<p class="state-sub">Allow camera access to begin.</p>
-					</div>
-				</div>
-			{:else if cameraError}
-				<div class="state-overlay">
-					<div class="panel state-card">
-						<p class="state-title">VIEWFINDER OFFLINE</p>
-						<p class="state-sub">{cameraError.message}</p>
-						<div class="state-actions">
-							<button
-								type="button"
-								class="retro-btn"
-								onclick={() => void startCamera(facingMode)}
-							>
-								RETRY
-							</button>
-							<button
-								type="button"
-								class="retro-btn secondary"
-								onclick={openPhotoImport}
-							>
-								LOAD PHOTO
-							</button>
+				<!-- Camera Loading / Offline State -->
+				{#if cameraLoading && !cameraReady}
+					<div class="status-overlay">
+						<div class="gb-dialog status-box">
+							<p class="status-title">WARMING UP OPTICS...</p>
+							<p class="status-sub">Allow camera access or tap CHOOSE PHOTO below.</p>
 						</div>
 					</div>
-				</div>
-			{/if}
-
-			<!-- FLOATING THEME SWITCHER POPOVER -->
-			{#if themeDrawerOpen}
-				<div class="panel theme-drawer" role="dialog" aria-label="Theme and palette switcher">
-					<div class="drawer-head">
-						<span>THEME &amp; PALETTE</span>
-						<button
-							type="button"
-							class="mini-chip"
-							onclick={() => (themeDrawerOpen = false)}
-						>
-							DONE
-						</button>
+				{:else if cameraError}
+					<div class="status-overlay">
+						<div class="gb-dialog status-box">
+							<p class="status-title">CAMERA UNAVAILABLE</p>
+							<p class="status-sub">{cameraError.message}</p>
+							<div class="status-btns">
+								<button
+									type="button"
+									class="gb-pill"
+									onclick={() => void startCamera(facingMode)}
+								>
+									RETRY
+								</button>
+								<button type="button" class="gb-pill inverted" onclick={openPhotoChooser}>
+									CHOOSE PHOTO
+								</button>
+							</div>
+						</div>
 					</div>
+				{/if}
 
-					<div class="mode-row" role="group" aria-label="Light or dark theme">
-						<button
-							type="button"
-							class="mode-btn"
-							aria-pressed={themeMode === 'light'}
-							onclick={() => selectThemeMode('light')}
-						>
-							☀ LIGHT
-						</button>
-						<button
-							type="button"
-							class="mode-btn"
-							aria-pressed={themeMode === 'dark'}
-							onclick={() => selectThemeMode('dark')}
-						>
-							☾ DARK
-						</button>
-					</div>
-
-					<div class="palette-list" role="group" aria-label="Color palette">
-						{#each PALETTES as pal}
-							<button
-								type="button"
-								class="palette-row"
-								aria-pressed={paletteId === pal.id}
-								onclick={() => selectPalette(pal.id)}
-							>
-								<span class="palette-name">{pal.name.toUpperCase()}</span>
-								<span class="palette-stops" aria-hidden="true">
-									{#each pal.stops as stop}
-										<span style:background={stop}></span>
-									{/each}
-								</span>
+				<!-- LOSPEC GB THEME SWITCHER POPOVER -->
+				{#if themeOpen}
+					<div class="gb-dialog theme-popover" role="dialog" aria-label="Choose Game Boy theme">
+						<div class="popover-head">
+							<span>GB PALETTE</span>
+							<button type="button" class="mini-close" onclick={() => (themeOpen = false)}>
+								✕
 							</button>
-						{/each}
+						</div>
+						<div class="theme-list">
+							{#each PALETTES as pal (pal.id)}
+								<button
+									type="button"
+									class="theme-item"
+									aria-pressed={paletteId === pal.id}
+									onclick={() => selectPalette(pal.id)}
+								>
+									<span class="theme-label">{pal.name.toUpperCase()}</span>
+									<span class="swatch-4" aria-hidden="true">
+										{#each pal.stops as stop}
+											<span style:background={stop}></span>
+										{/each}
+									</span>
+								</button>
+							{/each}
+						</div>
 					</div>
-				</div>
-			{/if}
+				{/if}
 
-			<!-- FLOATING BOTTOM CONTROLS (bayar-sendiri style over full-bleed camera) -->
-			<div class="controls">
-				<div class="shutter-row">
-					<button
-						type="button"
-						class="side-btn panel"
-						aria-pressed={themeDrawerOpen}
-						onclick={toggleThemeDrawer}
-						aria-label="Open theme switcher"
-					>
-						<span class="theme-dot" style:background={activeTokens.accent}></span>
-						<span>THEME</span>
+				<!-- MINIMAL BOTTOM CONTROLS (matches uploaded reference!) -->
+				<div class="bottom-controls">
+					<button type="button" class="choose-pill" onclick={openPhotoChooser}>
+						<span class="choose-label">CHOOSE PHOTO</span>
 					</button>
 
-					<div class="shutter-wrap">
+					<div class="shutter-row">
 						<button
 							type="button"
-							class="shutter"
+							class="gb-pill side-pill"
+							aria-pressed={themeOpen}
+							onclick={() => (themeOpen = !themeOpen)}
+							aria-label="Switch Game Boy theme"
+						>
+							<span class="mini-4" aria-hidden="true">
+								{#each activePalette.stops as stop}
+									<span style:background={stop}></span>
+								{/each}
+							</span>
+							<span>THEME</span>
+						</button>
+
+						<!-- Pixel-stepped circular "A" shutter button (exact reference silhouette) -->
+						<button
+							type="button"
+							class="pixel-a-btn"
 							disabled={!cameraReady}
 							onclick={handleShutter}
-							aria-label="Take a picture"
-						></button>
-					</div>
+							aria-label="Capture cutscene photo"
+						>
+							<svg
+								class="pixel-a-svg"
+								viewBox="0 0 16 16"
+								shape-rendering="crispEdges"
+								aria-hidden="true"
+							>
+								<!-- Stepped 16x16 pixel circle -->
+								<path
+									fill="var(--gb-0)"
+									d="M5 0h6v1h2v1h1v1h1v2h1v6h-1v2h-1v1h-1v1h-2v1H5v-1H3v-1H2v-1H1v-2H0V5h1V3h1V2h1V1h2z"
+								/>
+							</svg>
+							<span class="pixel-a-glyph">A</span>
+						</button>
 
-					<button
-						type="button"
-						class="side-btn panel"
-						onclick={flipCamera}
-						aria-label="Flip front and back camera"
-					>
-						<span>FLIP</span>
-					</button>
-				</div>
-
-				<div class="cart-bar panel">
-					{#each CARTRIDGES as cart}
 						<button
 							type="button"
-							class="cart-tab"
-							aria-pressed={cartridgeId === cart.id}
-							onclick={() => (cartridgeId = cart.id)}
+							class="gb-pill side-pill"
+							onclick={flipCamera}
+							aria-label="Flip front and back camera"
 						>
-							{cart.shortLabel}
+							<span>FLIP</span>
 						</button>
-					{/each}
-					<button
-						type="button"
-						class="cart-tab roll-tab"
-						onclick={openPhotoImport}
-						aria-label="Import photo from roll"
-					>
-						ROLL
-					</button>
+					</div>
 				</div>
-			</div>
+			</section>
 		{:else}
-			<!-- FULL-BLEED NON-DESTRUCTIVE REVIEW (bayar-sendiri style) -->
-			<div class="media-layer review-media">
-				<canvas bind:this={previewCanvas} class="baked-canvas"></canvas>
-			</div>
-
-			{#if statusToast}
-				<div class="panel toast" role="status" aria-live="polite">
-					{statusToast}
+			<!-- NON-DESTRUCTIVE REVIEW (shows exact 1080x1920 baked PNG) -->
+			<section class="review-stage" aria-label="Captured cutscene review">
+				<div class="canvas-holder">
+					<canvas bind:this={previewCanvas} class="baked-preview"></canvas>
 				</div>
-			{/if}
 
-			<!-- Floating Phrase Picker Drawer -->
-			{#if pickerOpen && cartridgeId === 'cutscene'}
-				<div class="panel picker-drawer" role="dialog" aria-label="Pick an RPG phrase">
-					<div class="drawer-head">
-						<span>CHOOSE PHRASE</span>
-						<button
-							type="button"
-							class="mini-chip"
-							onclick={() => (pickerOpen = false)}
-						>
-							CLOSE
-						</button>
+				{#if statusToast}
+					<div class="gb-dialog toast" role="status" aria-live="polite">
+						{statusToast}
 					</div>
+				{/if}
 
-					<div class="vibe-tabs" role="tablist">
-						<button
-							type="button"
-							role="tab"
-							class="vibe-chip"
-							aria-selected={selectedVibe === 'all'}
-							onclick={() => (selectedVibe = 'all')}
-						>
-							ALL
-						</button>
-						{#each VIBE_KEYS as vibe}
+				{#if themeOpen}
+					<div
+						class="gb-dialog theme-popover review-popover"
+						role="dialog"
+						aria-label="Choose Game Boy theme"
+					>
+						<div class="popover-head">
+							<span>GB PALETTE</span>
+							<button type="button" class="mini-close" onclick={() => (themeOpen = false)}>
+								✕
+							</button>
+						</div>
+						<div class="theme-list">
+							{#each PALETTES as pal (pal.id)}
+								<button
+									type="button"
+									class="theme-item"
+									aria-pressed={paletteId === pal.id}
+									onclick={() => selectPalette(pal.id)}
+								>
+									<span class="theme-label">{pal.name.toUpperCase()}</span>
+									<span class="swatch-4" aria-hidden="true">
+										{#each pal.stops as stop}
+											<span style:background={stop}></span>
+										{/each}
+									</span>
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
+
+				{#if pickerOpen}
+					<div
+						class="gb-dialog picker-popover"
+						role="dialog"
+						aria-label="Pick an RPG phrase"
+					>
+						<div class="popover-head">
+							<span>PICK PHRASE</span>
+							<button type="button" class="mini-close" onclick={() => (pickerOpen = false)}>
+								✕
+							</button>
+						</div>
+
+						<div class="vibe-tabs" role="tablist">
 							<button
 								type="button"
 								role="tab"
 								class="vibe-chip"
-								aria-selected={selectedVibe === vibe}
-								onclick={() => (selectedVibe = vibe)}
+								aria-selected={selectedVibe === 'all'}
+								onclick={() => (selectedVibe = 'all')}
 							>
-								{VIBE_LABELS[vibe].toUpperCase()}
+								ALL
 							</button>
-						{/each}
-					</div>
+							{#each VIBE_KEYS as vibe}
+								<button
+									type="button"
+									role="tab"
+									class="vibe-chip"
+									aria-selected={selectedVibe === vibe}
+									onclick={() => (selectedVibe = vibe)}
+								>
+									{VIBE_LABELS[vibe].toUpperCase()}
+								</button>
+							{/each}
+						</div>
 
-					<div class="phrase-list">
-						{#each filteredPhrases as item (item.id)}
-							<button
-								type="button"
-								class="phrase-option"
-								class:selected={captionText === item.text}
-								onclick={() => pickPhrase(item)}
-							>
-								{item.text}
-							</button>
-						{/each}
+						<div class="phrase-list">
+							{#each filteredPhrases as item (item.id)}
+								<button
+									type="button"
+									class="phrase-row"
+									class:selected={captionText === item.text}
+									onclick={() => pickPhrase(item)}
+								>
+									{item.text}
+								</button>
+							{/each}
+						</div>
 					</div>
-				</div>
-			{/if}
+				{/if}
 
-			<!-- Floating Theme Switcher in Review Mode -->
-			{#if themeDrawerOpen}
-				<div class="panel theme-drawer review-theme-drawer" role="dialog" aria-label="Theme and palette switcher">
-					<div class="drawer-head">
-						<span>THEME &amp; PALETTE</span>
-						<button
-							type="button"
-							class="mini-chip"
-							onclick={() => (themeDrawerOpen = false)}
-						>
-							DONE
-						</button>
-					</div>
-
-					<div class="mode-row" role="group" aria-label="Light or dark theme">
-						<button
-							type="button"
-							class="mode-btn"
-							aria-pressed={themeMode === 'light'}
-							onclick={() => selectThemeMode('light')}
-						>
-							☀ LIGHT
-						</button>
-						<button
-							type="button"
-							class="mode-btn"
-							aria-pressed={themeMode === 'dark'}
-							onclick={() => selectThemeMode('dark')}
-						>
-							☾ DARK
-						</button>
-					</div>
-
-					<div class="palette-list" role="group" aria-label="Color palette">
-						{#each PALETTES as pal}
-							<button
-								type="button"
-								class="palette-row"
-								aria-pressed={paletteId === pal.id}
-								onclick={() => selectPalette(pal.id)}
-							>
-								<span class="palette-name">{pal.name.toUpperCase()}</span>
-								<span class="palette-stops" aria-hidden="true">
-									{#each pal.stops as stop}
-										<span style:background={stop}></span>
-									{/each}
-								</span>
-							</button>
-						{/each}
-					</div>
-				</div>
-			{/if}
-
-			<!-- FLOATING REVIEW CONTROLS -->
-			<div class="controls review-controls">
-				{#if cartridgeId === 'cutscene'}
-					<div class="panel editor-bar">
+				<!-- Minimal Floating Review Controls -->
+				<div class="review-controls">
+					<div class="gb-dialog caption-bar">
 						<input
 							type="text"
-							class="editor-input"
+							class="caption-input"
 							bind:value={captionText}
 							maxlength={84}
-							placeholder="Type custom RPG line..."
-							aria-label="Edit cutscene dialogue caption"
+							placeholder="Type your RPG line..."
+							aria-label="Edit cutscene phrase"
 						/>
 						<button
 							type="button"
-							class="mini-action"
-							onclick={shufflePhrase}
-							aria-label="Shuffle phrase"
-							title="Shuffle phrase"
+							class="mini-tool"
+							onclick={randomizePhrase}
+							aria-label="Randomize phrase"
+							title="Randomize phrase"
 						>
-							🎲
+							↻
 						</button>
 						<button
 							type="button"
-							class="mini-action"
+							class="mini-tool"
 							aria-pressed={pickerOpen}
 							onclick={() => {
 								pickerOpen = !pickerOpen;
-								if (pickerOpen) themeDrawerOpen = false;
+								if (pickerOpen) themeOpen = false;
 							}}
 						>
 							LIST
 						</button>
 					</div>
-				{:else if cartridgeId === 'field-hud'}
-					<div class="panel editor-bar">
-						<input
-							type="text"
-							class="editor-input"
-							bind:value={fieldTag}
-							maxlength={16}
-							placeholder="OPTIONAL 1-WORD TAG (E.G. WALK)"
-							aria-label="Optional one-word field tag"
-						/>
-						{#if fieldTag}
-							<button
-								type="button"
-								class="mini-action"
-								onclick={() => (fieldTag = '')}
-							>
-								CLR
-							</button>
-						{/if}
-					</div>
-				{/if}
 
-				<div class="cart-bar panel">
-					{#each CARTRIDGES as cart}
+					<div class="review-actions">
+						<button type="button" class="gb-pill" onclick={handleRetake}>
+							RETAKE
+						</button>
 						<button
 							type="button"
-							class="cart-tab"
-							aria-pressed={cartridgeId === cart.id}
+							class="gb-pill"
+							aria-pressed={themeOpen}
 							onclick={() => {
-								cartridgeId = cart.id;
-								pickerOpen = false;
+								themeOpen = !themeOpen;
+								if (themeOpen) pickerOpen = false;
 							}}
 						>
-							{cart.shortLabel}
+							THEME
 						</button>
-					{/each}
-					<button
-						type="button"
-						class="cart-tab theme-tab"
-						aria-pressed={themeDrawerOpen}
-						onclick={toggleThemeDrawer}
-					>
-						<span class="theme-dot" style:background={activeTokens.accent}></span>
-						{themeMode === 'dark' ? '☾' : '☀'}
-					</button>
+						<button
+							type="button"
+							class="gb-pill inverted"
+							disabled={exporting}
+							onclick={() => void handleSave()}
+						>
+							{exporting ? 'BAKING...' : 'SAVE →'}
+						</button>
+					</div>
 				</div>
-
-				<div class="action-pair">
-					<button type="button" class="retro-btn secondary" onclick={handleRetake}>
-						RETAKE ⟲
-					</button>
-					<button
-						type="button"
-						class="retro-btn"
-						disabled={exporting}
-						onclick={() => void handleExport()}
-					>
-						{exporting ? 'BAKING...' : 'SAVE →'}
-					</button>
-				</div>
-			</div>
+			</section>
 		{/if}
 	</div>
 </main>
@@ -839,324 +667,345 @@
 		white-space: nowrap;
 	}
 
-	.stage-outer {
+	.shell {
 		position: fixed;
 		inset: 0;
-		z-index: 1;
 		display: flex;
 		justify-content: center;
 		align-items: stretch;
+		padding: max(12px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)) 12px;
 	}
 
-	.camera-app {
+	.device-column {
+		width: 100%;
+		max-width: 460px;
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+	}
+
+	/* Reference framed screen with thick ink border + solid light-mid hard offset shadow */
+	.screen-frame {
 		position: relative;
+		flex: 1 1 auto;
+		min-height: 0;
 		width: 100%;
-		max-width: 480px;
-		height: 100%;
+		border: 3px solid var(--gb-3);
+		box-shadow: 7px 7px 0 var(--gb-1);
+		background: var(--gb-3);
 		overflow: hidden;
-		background: var(--color-bg-2);
 	}
 
-	@media (min-width: 500px) {
-		.camera-app {
-			border-left: 2px solid var(--color-text);
-			border-right: 2px solid var(--color-text);
-		}
+	.screen-frame.flash {
+		filter: brightness(6);
 	}
 
-	.media-layer {
+	.source-video {
 		position: absolute;
-		inset: 0;
-		background: #0e1014;
-	}
-
-	.media-layer.flash {
-		filter: brightness(8);
-	}
-
-	.review-media {
-		animation: shutter-flash 0.1s linear normal;
-	}
-
-	.live-media {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		display: block;
-	}
-
-	.live-media.mirrored {
-		transform: scaleX(-1);
-	}
-
-	.hidden-media {
+		width: 1px;
+		height: 1px;
 		opacity: 0;
-		position: absolute;
 		pointer-events: none;
 	}
 
-	.dither-canvas {
+	.dither-feed {
+		width: 100%;
+		height: 100%;
+		display: block;
+		object-fit: cover;
 		image-rendering: pixelated;
 		image-rendering: crisp-edges;
 	}
 
-	.grade-wash {
+	/* Top Full-Width Doubled-Border Cutscene Box */
+	.top-dialog {
 		position: absolute;
-		inset: 0;
-		pointer-events: none;
-	}
-
-	.baked-canvas {
-		width: 100%;
-		height: 100%;
-		object-fit: contain;
-		display: block;
-		background: var(--color-bg-2);
-	}
-
-	/* Exact bayar-sendiri `.instruction` dialog box: top-centered, compact, doubled border */
-	.instruction {
-		position: absolute;
-		top: max(1.5rem, calc(env(safe-area-inset-top) + 0.75rem));
-		left: 50%;
-		transform: translateX(-50%);
-		width: max-content;
-		max-width: calc(100% - 2.5rem);
-		text-align: center;
-		padding: 0.75rem 1.35rem;
-		font-size: 14px;
-		line-height: 1.45;
-		z-index: 3;
-	}
-
-	.dialog-caret {
-		margin-left: 6px;
-		color: var(--color-theme-1);
-		font-size: 11px;
-		vertical-align: middle;
-	}
-
-	.hud-dialog {
+		top: 14px;
+		left: 14px;
+		right: 14px;
+		width: calc(100% - 28px);
+		padding: 16px 16px;
 		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		font-size: 12px;
-		letter-spacing: 0.05em;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 10px;
+		text-align: left;
+		z-index: 4;
 	}
 
-	.hud-tag-line {
-		font-size: 13px;
-		letter-spacing: 0.08em;
+	.top-dialog:active {
+		transform: translate(2px, 2px);
 	}
 
-	.accent-val {
-		color: var(--color-theme-1);
-		font-weight: 400;
+	.dialog-copy {
+		font-size: clamp(18px, 5vw, 22px);
+		line-height: 1.32;
+		color: var(--gb-3);
 	}
 
-	.dither-dialog {
-		font-size: 12px;
-		letter-spacing: 0.05em;
+	.dialog-reroll {
+		flex-shrink: 0;
+		padding: 4px 7px;
+		border: 2px solid var(--gb-3);
+		background: var(--gb-0);
+		color: var(--gb-3);
+		font-size: 16px;
+		line-height: 1;
 	}
 
-	/* Field HUD Corner Reticles */
+	/* 4 Corner Framing Reticles (exact reference silhouette) */
 	.reticles {
 		position: absolute;
-		inset: max(1rem, env(safe-area-inset-top)) 1rem 9.5rem 1rem;
+		top: 26%;
+		bottom: 24%;
+		left: 10%;
+		right: 10%;
 		pointer-events: none;
 		z-index: 2;
 	}
 
-	.r {
+	.corner {
 		position: absolute;
-		width: 18px;
-		height: 18px;
-		border-color: var(--color-bg-1);
+		width: 28px;
+		height: 28px;
+		border-color: var(--gb-0);
 		border-style: solid;
 		border-width: 0;
 	}
 
-	.r.tl {
+	.tl {
 		top: 0;
 		left: 0;
-		border-top-width: 2px;
-		border-left-width: 2px;
+		border-top-width: 4px;
+		border-left-width: 4px;
 	}
-	.r.tr {
+	.tr {
 		top: 0;
 		right: 0;
-		border-top-width: 2px;
-		border-right-width: 2px;
+		border-top-width: 4px;
+		border-right-width: 4px;
 	}
-	.r.bl {
+	.bl {
 		bottom: 0;
 		left: 0;
-		border-bottom-width: 2px;
-		border-left-width: 2px;
+		border-bottom-width: 4px;
+		border-left-width: 4px;
 	}
-	.r.br {
+	.br {
 		bottom: 0;
 		right: 0;
-		border-bottom-width: 2px;
-		border-right-width: 2px;
+		border-bottom-width: 4px;
+		border-right-width: 4px;
 	}
 
-	/* Camera Loading / Error Overlay */
-	.state-overlay {
+	/* Loading / Error Overlay */
+	.status-overlay {
 		position: absolute;
 		inset: 0;
 		display: grid;
 		place-items: center;
-		padding: 1.5rem;
-		z-index: 4;
-		background: var(--color-bg-2);
+		padding: 20px;
+		background: var(--gb-3);
+		z-index: 3;
 	}
 
-	.state-card {
+	.status-box {
 		width: 100%;
-		max-width: 320px;
-		padding: 1.25rem;
+		max-width: 300px;
+		padding: 18px;
 		text-align: center;
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: 10px;
 	}
 
-	.state-title {
+	.status-title {
 		margin: 0;
-		font-size: 14px;
-		letter-spacing: 0.05em;
+		font-size: 13px;
+		letter-spacing: 0.06em;
 	}
 
-	.state-sub {
+	.status-sub {
 		margin: 0;
 		font-size: 12px;
-		line-height: 1.5;
-		color: var(--color-divider);
+		line-height: 1.45;
 	}
 
-	.state-actions {
+	.status-btns {
 		display: flex;
 		justify-content: center;
-		gap: 0.75rem;
-		margin-top: 0.25rem;
+		gap: 8px;
+		margin-top: 4px;
 	}
 
-	/* Toast */
-	.toast {
+	/* Minimal Bottom Control Cluster */
+	.bottom-controls {
 		position: absolute;
-		top: max(1.5rem, calc(env(safe-area-inset-top) + 0.75rem));
-		left: 50%;
-		transform: translateX(-50%);
-		padding: 0.55rem 1rem;
-		font-size: 12px;
-		letter-spacing: 0.06em;
-		z-index: 8;
-		white-space: nowrap;
-	}
-
-	/* Floating Theme Switcher Drawer */
-	.theme-drawer {
-		position: absolute;
-		left: 1rem;
-		right: 1rem;
-		bottom: max(9.6rem, calc(env(safe-area-inset-bottom) + 9rem));
-		padding: 0.9rem;
+		left: 14px;
+		right: 14px;
+		bottom: 18px;
 		display: flex;
 		flex-direction: column;
-		gap: 0.7rem;
-		z-index: 7;
+		align-items: center;
+		gap: 14px;
+		z-index: 4;
 	}
 
-	.review-theme-drawer {
-		bottom: max(12.2rem, calc(env(safe-area-inset-bottom) + 11.4rem));
+	/* Exact "CHOOSE PHOTO" cream pill with dark underline from reference */
+	.choose-pill {
+		border: 0;
+		padding: 5px 10px 6px;
+		background: var(--gb-0);
+		color: var(--gb-3);
+		font-size: 12px;
+		letter-spacing: 0.08em;
+		line-height: 1;
 	}
 
-	.drawer-head {
+	.choose-label {
+		display: inline-block;
+		padding-bottom: 3px;
+		border-bottom: 2px solid var(--gb-3);
+	}
+
+	.choose-pill:active {
+		transform: translateY(1px);
+	}
+
+	.shutter-row {
+		width: 100%;
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.side-pill {
+		justify-self: center;
+		min-width: 82px;
+	}
+
+	.mini-4 {
+		display: inline-grid;
+		grid-template-columns: repeat(4, 5px);
+		height: 9px;
+		border: 1px solid var(--gb-3);
+	}
+
+	/* Pixel-stepped circular "A" Shutter Button */
+	.pixel-a-btn {
+		position: relative;
+		width: 72px;
+		height: 72px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		display: grid;
+		place-items: center;
+		filter: drop-shadow(3px 3px 0 var(--gb-3));
+	}
+
+	.pixel-a-btn:active {
+		transform: translate(3px, 3px);
+		filter: none;
+	}
+
+	.pixel-a-btn:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
+
+	.pixel-a-svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
+
+	.pixel-a-glyph {
+		position: relative;
+		z-index: 1;
+		font-size: 24px;
+		line-height: 1;
+		color: var(--gb-3);
+		transform: translate(1px, 1px);
+	}
+
+	/* Theme & Phrase Popovers */
+	.theme-popover,
+	.picker-popover {
+		position: absolute;
+		left: 14px;
+		right: 14px;
+		bottom: 138px;
+		padding: 14px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		z-index: 6;
+	}
+
+	.review-popover,
+	.picker-popover {
+		bottom: 128px;
+	}
+
+	.picker-popover {
+		max-height: 55%;
+	}
+
+	.popover-head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		font-size: 11px;
 		letter-spacing: 0.08em;
-		color: var(--color-divider);
 	}
 
-	.mini-chip {
-		padding: 3px 8px;
-		border: 1px solid var(--color-text);
-		background: var(--color-bg-0);
-		font-size: 10px;
-		letter-spacing: 0.05em;
+	.mini-close {
+		border: 2px solid var(--gb-3);
+		background: var(--gb-0);
+		color: var(--gb-3);
+		padding: 1px 6px;
+		font-size: 11px;
+		line-height: 1.2;
 	}
 
-	.mode-row {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 8px;
-	}
-
-	.mode-btn {
-		padding: 8px 10px;
-		border: 2px solid var(--color-text);
-		background: var(--color-bg-0);
-		color: var(--color-text);
-		font-size: 12px;
-		letter-spacing: 0.06em;
-	}
-
-	.mode-btn[aria-pressed='true'] {
-		background: var(--color-text);
-		color: var(--color-bg-1);
-	}
-
-	.palette-list {
+	.theme-list {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+		max-height: 260px;
+		overflow-y: auto;
 	}
 
-	.palette-row {
+	.theme-item {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 8px 10px;
-		border: 1px solid var(--color-divider);
-		background: var(--color-bg-0);
-		color: var(--color-text);
-		font-size: 12px;
-		letter-spacing: 0.04em;
+		padding: 7px 10px;
+		border: 2px solid var(--gb-3);
+		background: var(--gb-0);
+		color: var(--gb-3);
+		font-size: 11px;
+		letter-spacing: 0.05em;
 	}
 
-	.palette-row[aria-pressed='true'] {
-		border: 2px solid var(--color-text);
-		background: var(--color-text);
-		color: var(--color-bg-1);
+	.theme-item[aria-pressed='true'] {
+		background: var(--gb-3);
+		color: var(--gb-0);
 	}
 
-	.palette-stops {
+	.swatch-4 {
 		display: inline-grid;
 		grid-template-columns: repeat(4, 14px);
 		height: 14px;
-		border: 1px solid var(--color-text);
-	}
-
-	/* Floating Phrase Picker Drawer */
-	.picker-drawer {
-		position: absolute;
-		left: 1rem;
-		right: 1rem;
-		bottom: max(12.2rem, calc(env(safe-area-inset-bottom) + 11.4rem));
-		max-height: 55%;
-		padding: 0.85rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.65rem;
-		z-index: 7;
+		border: 1px solid var(--gb-3);
 	}
 
 	.vibe-tabs {
 		display: flex;
-		gap: 6px;
+		gap: 5px;
 		overflow-x: auto;
 		scrollbar-width: none;
 	}
@@ -1167,174 +1016,130 @@
 
 	.vibe-chip {
 		flex-shrink: 0;
-		padding: 4px 8px;
-		border: 1px solid var(--color-divider);
-		background: var(--color-bg-0);
+		padding: 4px 7px;
+		border: 2px solid var(--gb-3);
+		background: var(--gb-0);
+		color: var(--gb-3);
 		font-size: 10px;
-		letter-spacing: 0.05em;
+		letter-spacing: 0.04em;
 	}
 
 	.vibe-chip[aria-selected='true'] {
-		background: var(--color-text);
-		color: var(--color-bg-1);
-		border-color: var(--color-text);
+		background: var(--gb-3);
+		color: var(--gb-0);
 	}
 
 	.phrase-list {
+		display: flex;
+		flex-direction: column;
+		gap: 5px;
 		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
 	}
 
-	.phrase-option {
+	.phrase-row {
 		text-align: left;
-		padding: 8px 10px;
-		border: 1px solid var(--color-divider);
-		background: var(--color-bg-0);
+		padding: 7px 9px;
+		border: 1px solid var(--gb-3);
+		background: var(--gb-0);
+		color: var(--gb-3);
 		font-size: 12px;
-		line-height: 1.4;
+		line-height: 1.35;
 	}
 
-	.phrase-option.selected {
-		background: var(--color-text);
-		color: var(--color-bg-1);
-		border-color: var(--color-text);
+	.phrase-row.selected {
+		background: var(--gb-3);
+		color: var(--gb-0);
 	}
 
-	/* Floating Controls — bayar-sendiri bottom placement over full-bleed camera */
-	.controls {
-		position: absolute;
-		bottom: max(1rem, env(safe-area-inset-bottom));
-		left: 1rem;
-		right: 1rem;
+	/* Review Stage */
+	.review-stage {
+		position: relative;
+		flex: 1 1 auto;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		gap: 0.85rem;
-		z-index: 5;
-		isolation: isolate;
+		justify-content: space-between;
+		gap: 10px;
 	}
 
-	.shutter-row {
-		width: 100%;
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-		gap: 0.75rem;
-	}
-
-	.side-btn {
-		justify-self: center;
-		display: inline-flex;
+	.canvas-holder {
+		flex: 1 1 auto;
+		min-height: 0;
+		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
-		padding: 0.55rem 0.85rem;
-		font-size: 11px;
+		animation: shutter-flash 0.1s linear normal;
+	}
+
+	.baked-preview {
+		max-width: 100%;
+		max-height: 100%;
+		width: auto;
+		height: 100%;
+		object-fit: contain;
+		border: 2px solid var(--gb-3);
+		box-shadow: 5px 5px 0 var(--gb-1);
+		display: block;
+	}
+
+	.toast {
+		position: absolute;
+		top: 14px;
+		left: 50%;
+		transform: translateX(-50%);
+		padding: 8px 14px;
+		font-size: 12px;
 		letter-spacing: 0.06em;
-		min-width: 78px;
+		z-index: 8;
+		white-space: nowrap;
 	}
 
-	.side-btn[aria-pressed='true'] {
-		background: var(--color-text);
-		color: var(--color-bg-1);
-	}
-
-	.theme-dot {
-		width: 9px;
-		height: 9px;
-		border: 1px solid var(--color-text);
-		display: inline-block;
-		flex-shrink: 0;
-	}
-
-	.shutter:disabled {
-		opacity: 0.45;
-		cursor: not-allowed;
-	}
-
-	.cart-bar {
-		width: 100%;
-		padding: 6px;
-		display: flex;
-		gap: 4px;
-	}
-
-	.cart-tab {
-		flex: 1 1 0;
-		padding: 6px 4px;
-		border: 1px solid transparent;
-		background: transparent;
-		color: var(--color-text);
-		font-size: 11px;
-		letter-spacing: 0.04em;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 4px;
-	}
-
-	.cart-tab[aria-pressed='true'] {
-		background: var(--color-text);
-		color: var(--color-bg-1);
-		border-color: var(--color-text);
-	}
-
-	.roll-tab,
-	.theme-tab {
-		flex: 0 0 auto;
-		padding: 6px 9px;
-		border-left: 1px solid var(--color-divider);
-	}
-
-	/* Review Floating Controls */
 	.review-controls {
-		gap: 0.6rem;
+		flex-shrink: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
 	}
 
-	.editor-bar {
-		width: 100%;
-		padding: 7px 8px;
+	.caption-bar {
+		padding: 8px 10px;
 		display: flex;
 		align-items: center;
 		gap: 6px;
 	}
 
-	.editor-input {
+	.caption-input {
 		flex: 1 1 auto;
 		min-width: 0;
 		padding: 6px 8px;
-		border: 1px solid var(--color-divider);
-		background: var(--color-bg-0);
-		color: var(--color-text);
+		border: 0;
+		background: transparent;
+		color: var(--gb-3);
 		font-size: 13px;
 	}
 
-	.editor-input:focus {
-		outline: 2px solid var(--color-theme-1);
-		outline-offset: -2px;
+	.caption-input:focus {
+		outline: 2px solid var(--gb-2);
 	}
 
-	.mini-action {
-		padding: 6px 9px;
-		border: 1px solid var(--color-text);
-		background: var(--color-bg-0);
-		font-size: 11px;
-		letter-spacing: 0.04em;
+	.mini-tool {
 		flex-shrink: 0;
+		padding: 5px 8px;
+		border: 2px solid var(--gb-3);
+		background: var(--gb-0);
+		color: var(--gb-3);
+		font-size: 11px;
+		line-height: 1;
 	}
 
-	.mini-action[aria-pressed='true'] {
-		background: var(--color-text);
-		color: var(--color-bg-1);
+	.mini-tool[aria-pressed='true'] {
+		background: var(--gb-3);
+		color: var(--gb-0);
 	}
 
-	.action-pair {
-		width: 100%;
+	.review-actions {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.85rem;
-		padding-bottom: 4px;
+		grid-template-columns: 1fr 1fr 1.2fr;
+		gap: 8px;
 	}
 </style>
