@@ -9,6 +9,7 @@ const sw = self as unknown as ServiceWorkerGlobalScope;
 const CACHE_NAME = `sidequest-cam-${version}`;
 const IMMUTABLE_ASSETS = new Set([...build, ...files]);
 const PRECACHE_ASSETS = ['/', ...build, ...files];
+const NEVER_CACHE_PATHS = new Set(['/_app/version.json', '/service-worker.js']);
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
@@ -30,6 +31,12 @@ sw.addEventListener('activate', (event) => {
 	);
 });
 
+sw.addEventListener('message', (event) => {
+	if (event.data && event.data.type === 'SKIP_WAITING') {
+		void sw.skipWaiting();
+	}
+});
+
 sw.addEventListener('fetch', (event) => {
 	const { request } = event;
 	if (request.method !== 'GET') return;
@@ -37,11 +44,14 @@ sw.addEventListener('fetch', (event) => {
 	const url = new URL(request.url);
 	if (url.origin !== sw.location.origin) return;
 
-	// 1. HTML navigations: Network-first so every Netlify deploy loads fresh immediately,
-	//    falling back to cached app shell only when offline.
+	// Never intercept or cache deploy version checks or the service worker script itself
+	if (NEVER_CACHE_PATHS.has(url.pathname)) return;
+
+	// 1. HTML navigations: Network-first with no-store so every Netlify deploy loads fresh
+	//    immediately, falling back to cached app shell only when offline.
 	if (request.mode === 'navigate') {
 		event.respondWith(
-			fetch(request, { cache: 'no-cache' })
+			fetch(request, { cache: 'no-store' })
 				.then((response) => {
 					if (response.status === 200) {
 						const copy = response.clone();

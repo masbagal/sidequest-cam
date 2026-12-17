@@ -1,14 +1,16 @@
 <script lang="ts">
+	import { version } from '$app/environment';
+	import { checkForDeployUpdate } from '$lib/updater';
 	import '../app.css';
 
 	let { children } = $props();
 
-	// Check for fresh Netlify deploys when returning to the installed PWA and reload cleanly
+	// Bulletproof PWA freshness: check live version.json + SW updates on boot, resume, and reconnect
 	$effect(() => {
-		if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+		if (typeof window === 'undefined') return;
 
 		let reloading = false;
-		const hadController = Boolean(navigator.serviceWorker.controller);
+		const hadController = Boolean(navigator.serviceWorker?.controller);
 
 		const onControllerChange = () => {
 			if (!hadController || reloading) return;
@@ -16,20 +18,22 @@
 			window.location.reload();
 		};
 
-		const checkForUpdate = () => {
+		const triggerCheck = () => {
 			if (document.hidden) return;
-			void navigator.serviceWorker
-				.getRegistration()
-				.then((reg) => reg?.update())
-				.catch(() => undefined);
+			void checkForDeployUpdate(version);
 		};
 
-		navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
-		document.addEventListener('visibilitychange', checkForUpdate);
+		// Check immediately on initial open so stale PWAs self-heal right away
+		triggerCheck();
+
+		navigator.serviceWorker?.addEventListener('controllerchange', onControllerChange);
+		document.addEventListener('visibilitychange', triggerCheck);
+		window.addEventListener('online', triggerCheck);
 
 		return () => {
-			navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
-			document.removeEventListener('visibilitychange', checkForUpdate);
+			navigator.serviceWorker?.removeEventListener('controllerchange', onControllerChange);
+			document.removeEventListener('visibilitychange', triggerCheck);
+			window.removeEventListener('online', triggerCheck);
 		};
 	});
 </script>

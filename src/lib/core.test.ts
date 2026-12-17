@@ -5,6 +5,7 @@ import { DEFAULT_PALETTE_ID, getPalette, PALETTES } from './palettes';
 import { getPhrasesByVibe, getRandomPhrase, PHRASES } from './phrases';
 import { formatExportFilename, formatShotCode } from './storage';
 import { wrapText } from './text';
+import { isNewerDeploy } from './updater';
 
 describe('Lospec Game Boy palettes', () => {
 	it('defines 10 curated 4-color Lospec GB palettes with valid RGB stops', () => {
@@ -156,5 +157,14 @@ describe('storage formatters', () => {
 		expect(formatShotCode(1)).toBe('IMG_0001');
 		expect(formatShotCode(42)).toBe('IMG_0042');
 		expect(formatExportFilename(7)).toBe('sidequest-0007.png');
+	});
+});
+
+describe('deploy version updater', () => {
+	it('detects newer deploy versions cleanly', () => {
+		expect(isNewerDeploy('1000', '1001')).toBe(true);
+		expect(isNewerDeploy('1000', '1000')).toBe(false);
+		expect(isNewerDeploy('1000', undefined)).toBe(false);
+		expect(isNewerDeploy('1000', '')).toBe(false);
 	});
 });

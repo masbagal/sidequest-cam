@@ -1,5 +1,8 @@
-# Always revalidate service worker, HTML shell, and PWA manifest on Netlify deploys
+# Always revalidate service worker, deploy version manifest, HTML shell, and PWA manifest on Netlify
 /service-worker.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/_app/version.json
   Cache-Control: no-cache, no-store, must-revalidate
 
 /
