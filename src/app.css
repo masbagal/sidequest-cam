@@ -59,21 +59,33 @@ button {
 	background-size: 10px 10px;
 }
 
-/* Doubled-border JRPG Cutscene Dialog Box (matches reference screenshot) */
+/* Doubled-border 90s Game Boy JRPG Dialog Box with crisp pixel corner studs */
 .gb-dialog {
 	position: relative;
 	background: var(--gb-0);
 	color: var(--gb-3);
 	border: 3px solid var(--gb-3);
-	box-shadow: 5px 5px 0 var(--gb-1);
+	box-shadow: 6px 6px 0 var(--gb-1);
 }
 
 .gb-dialog::before {
 	content: '';
 	position: absolute;
-	inset: 4px;
+	inset: 5px;
 	border: 2px solid var(--gb-3);
 	pointer-events: none;
+}
+
+.gb-dialog::after {
+	content: '';
+	position: absolute;
+	inset: 5px;
+	pointer-events: none;
+	background:
+		linear-gradient(var(--gb-3), var(--gb-3)) top left / 5px 5px no-repeat,
+		linear-gradient(var(--gb-3), var(--gb-3)) top right / 5px 5px no-repeat,
+		linear-gradient(var(--gb-3), var(--gb-3)) bottom left / 5px 5px no-repeat,
+		linear-gradient(var(--gb-3), var(--gb-3)) bottom right / 5px 5px no-repeat;
 }
 
 /* Crisp compact pixel pill button */

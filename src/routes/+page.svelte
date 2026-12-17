@@ -25,8 +25,11 @@
 	import {
 		formatExportFilename,
 		incrementShotCount,
+		readStoredFilterMode,
 		readStoredPalette,
-		saveStoredPalette
+		saveStoredFilterMode,
+		saveStoredPalette,
+		type FilterMode
 	} from '$lib/storage';
 
 	type AppMode = 'viewfinder' | 'review';
@@ -47,6 +50,7 @@
 	// App & Lospec GB Palette state
 	let mode = $state<AppMode>('viewfinder');
 	let paletteId = $state<PaletteId>(readStoredPalette());
+	let filterMode = $state<FilterMode>(readStoredFilterMode());
 	let facingMode = $state<FacingMode>('environment');
 	let themeOpen = $state(false);
 
@@ -97,6 +101,11 @@
 	function selectPalette(id: PaletteId) {
 		paletteId = id;
 		saveStoredPalette(id);
+	}
+
+	function selectFilterMode(nextMode: FilterMode) {
+		filterMode = nextMode;
+		saveStoredFilterMode(nextMode);
 	}
 
 	// Apply active 4-color Lospec GB palette directly to root CSS variables
@@ -179,9 +188,15 @@
 		};
 	});
 
-	// Always-on real-time ~25fps 4x4 ordered Bayer dithering loop in viewfinder
+	// Real-time ~25fps 4x4 ordered Bayer dithering loop when in Dither mode
 	$effect(() => {
-		if (mode !== 'viewfinder' || !cameraReady || !videoEl || !liveDitherCanvas) {
+		if (
+			mode !== 'viewfinder' ||
+			filterMode !== 'dither' ||
+			!cameraReady ||
+			!videoEl ||
+			!liveDitherCanvas
+		) {
 			return;
 		}
 
@@ -238,17 +253,19 @@
 		return () => window.cancelAnimationFrame(rafId);
 	});
 
-	// Non-destructive re-render in review mode whenever palette or caption changes
+	// Non-destructive re-render in review mode whenever palette, filterMode, or caption changes
 	$effect(() => {
 		if (mode !== 'review' || !previewCanvas || !rawFrameCanvas) return;
 
 		const target = previewCanvas;
 		const source = rawFrameCanvas;
 		const pal = activePalette;
+		const fMode = filterMode;
 		const text = captionText;
 
 		void renderArtifact(target, source, {
 			palette: pal,
+			filterMode: fMode,
 			caption: text
 		});
 	});
@@ -354,16 +371,29 @@
 		{#if mode === 'viewfinder'}
 			<!-- FRAMED ALWAYS-DITHER ALWAYS-CUTSCENE VIEWFINDER -->
 			<section class="screen-frame" class:flash={flashActive} aria-label="Game Boy camera viewfinder">
-				<!-- Hidden live video source feeding the real-time Bayer dither canvas -->
-				<video bind:this={videoEl} class="source-video" autoplay playsinline muted></video>
+				<!-- Live video source (visible in Scanline mode; feeds Bayer canvas in Dither mode) -->
+				<video
+					bind:this={videoEl}
+					class:source-video={filterMode === 'dither'}
+					class:scanline-video={filterMode === 'scanline'}
+					class:mirrored={facingMode === 'user'}
+					autoplay
+					playsinline
+					muted
+				></video>
 
-				<canvas
-					bind:this={liveDitherCanvas}
-					class="dither-feed"
-					aria-label="Live 4-color Game Boy dithered camera feed"
-				></canvas>
+				{#if filterMode === 'dither'}
+					<canvas
+						bind:this={liveDitherCanvas}
+						class="dither-feed"
+						aria-label="Live 4-color Game Boy dithered camera feed"
+					></canvas>
+				{:else}
+					<div class="scanline-tint" aria-hidden="true"></div>
+					<div class="scanline-overlay" aria-hidden="true"></div>
+				{/if}
 
-				<!-- TOP FULL-WIDTH DOUBLED-BORDER CUTSCENE BOX (tap to randomize phrase) -->
+				<!-- TOP FULL-WIDTH DOUBLED-BORDER CUTSCENE BOX (100% WYSIWYG with baked PNG; tap to shuffle) -->
 				<button
 					type="button"
 					class="gb-dialog top-dialog"
@@ -371,7 +401,7 @@
 					aria-label="Tap to randomize RPG phrase"
 				>
 					<span class="dialog-copy">{captionText}</span>
-					<span class="dialog-reroll" aria-hidden="true">↻</span>
+					<span class="dialog-caret caret-blink" aria-hidden="true">▼</span>
 				</button>
 
 				<!-- 4 CRISP CORNER RETICLES (reference silhouette) -->
@@ -413,15 +443,37 @@
 					</div>
 				{/if}
 
-				<!-- LOSPEC GB THEME SWITCHER POPOVER -->
+				<!-- LOSPEC GB THEME & STYLE POPOVER (two clean sections: STYLE + PALETTE) -->
 				{#if themeOpen}
-					<div class="gb-dialog theme-popover" role="dialog" aria-label="Choose Game Boy theme">
+					<div class="gb-dialog theme-popover" role="dialog" aria-label="Choose style and palette">
 						<div class="popover-head">
-							<span>GB PALETTE</span>
+							<span>STYLE</span>
 							<button type="button" class="mini-close" onclick={() => (themeOpen = false)}>
 								✕
 							</button>
 						</div>
+						<div class="filter-toggle" role="group" aria-label="Photo style">
+							<button
+								type="button"
+								class="filter-btn"
+								aria-pressed={filterMode === 'scanline'}
+								onclick={() => selectFilterMode('scanline')}
+							>
+								TV SCANLINE
+							</button>
+							<button
+								type="button"
+								class="filter-btn"
+								aria-pressed={filterMode === 'dither'}
+								onclick={() => selectFilterMode('dither')}
+							>
+								GB DITHER
+							</button>
+						</div>
+
+						<div class="popover-divider" aria-hidden="true"></div>
+
+						<div class="section-label">PALETTE</div>
 						<div class="theme-list">
 							{#each PALETTES as pal (pal.id)}
 								<button
@@ -444,9 +496,19 @@
 
 				<!-- MINIMAL BOTTOM CONTROLS (matches uploaded reference!) -->
 				<div class="bottom-controls">
-					<button type="button" class="choose-pill" onclick={openPhotoChooser}>
-						<span class="choose-label">CHOOSE PHOTO</span>
-					</button>
+					<div class="quick-strip">
+						<button type="button" class="choose-pill" onclick={openPhotoChooser}>
+							<span class="choose-label">CHOOSE PHOTO</span>
+						</button>
+						<button
+							type="button"
+							class="choose-pill"
+							onclick={randomizePhrase}
+							aria-label="Shuffle RPG caption"
+						>
+							<span class="choose-label">↻ PHRASE</span>
+						</button>
+					</div>
 
 					<div class="shutter-row">
 						<button
@@ -515,14 +577,36 @@
 					<div
 						class="gb-dialog theme-popover review-popover"
 						role="dialog"
-						aria-label="Choose Game Boy theme"
+						aria-label="Choose style and palette"
 					>
 						<div class="popover-head">
-							<span>GB PALETTE</span>
+							<span>STYLE</span>
 							<button type="button" class="mini-close" onclick={() => (themeOpen = false)}>
 								✕
 							</button>
 						</div>
+						<div class="filter-toggle" role="group" aria-label="Photo style">
+							<button
+								type="button"
+								class="filter-btn"
+								aria-pressed={filterMode === 'scanline'}
+								onclick={() => selectFilterMode('scanline')}
+							>
+								TV SCANLINE
+							</button>
+							<button
+								type="button"
+								class="filter-btn"
+								aria-pressed={filterMode === 'dither'}
+								onclick={() => selectFilterMode('dither')}
+							>
+								GB DITHER
+							</button>
+						</div>
+
+						<div class="popover-divider" aria-hidden="true"></div>
+
+						<div class="section-label">PALETTE</div>
 						<div class="theme-list">
 							{#each PALETTES as pal (pal.id)}
 								<button
@@ -708,6 +792,41 @@
 		pointer-events: none;
 	}
 
+	.scanline-video {
+		width: 100%;
+		height: 100%;
+		display: block;
+		object-fit: cover;
+		filter: grayscale(1) contrast(1.08);
+	}
+
+	.scanline-video.mirrored {
+		transform: scaleX(-1);
+	}
+
+	.scanline-tint {
+		position: absolute;
+		inset: 0;
+		background: var(--gb-0);
+		mix-blend-mode: multiply;
+		pointer-events: none;
+		z-index: 1;
+	}
+
+	.scanline-overlay {
+		position: absolute;
+		inset: 0;
+		background-image: repeating-linear-gradient(
+			0deg,
+			rgba(0, 0, 0, 0.16) 0px,
+			rgba(0, 0, 0, 0.16) 1px,
+			transparent 1px,
+			transparent 3px
+		);
+		pointer-events: none;
+		z-index: 1;
+	}
+
 	.dither-feed {
 		width: 100%;
 		height: 100%;
@@ -717,18 +836,16 @@
 		image-rendering: crisp-edges;
 	}
 
-	/* Top Full-Width Doubled-Border Cutscene Box */
+	/* Top Full-Width Doubled-Border Cutscene Box (matches baked PNG 1:1) */
 	.top-dialog {
 		position: absolute;
 		top: 14px;
 		left: 14px;
 		right: 14px;
 		width: calc(100% - 28px);
-		padding: 16px 16px;
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 10px;
+		min-height: 92px;
+		padding: 20px 22px 24px;
+		display: block;
 		text-align: left;
 		z-index: 4;
 	}
@@ -738,18 +855,19 @@
 	}
 
 	.dialog-copy {
-		font-size: clamp(18px, 5vw, 22px);
-		line-height: 1.32;
+		display: block;
+		font-size: 17px;
+		line-height: 1.4;
 		color: var(--gb-3);
+		word-break: break-word;
 	}
 
-	.dialog-reroll {
-		flex-shrink: 0;
-		padding: 4px 7px;
-		border: 2px solid var(--gb-3);
-		background: var(--gb-0);
-		color: var(--gb-3);
-		font-size: 16px;
+	.dialog-caret {
+		position: absolute;
+		right: 15px;
+		bottom: 12px;
+		color: var(--gb-2);
+		font-size: 11px;
 		line-height: 1;
 	}
 
@@ -851,6 +969,13 @@
 		z-index: 4;
 	}
 
+	.quick-strip {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+	}
+
 	/* Exact "CHOOSE PHOTO" cream pill with dark underline from reference */
 	.choose-pill {
 		border: 0;
@@ -938,11 +1063,23 @@
 		left: 14px;
 		right: 14px;
 		bottom: 138px;
-		padding: 14px;
+		padding: 18px 18px 16px;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
 		z-index: 6;
+	}
+
+	.popover-divider {
+		height: 2px;
+		background: var(--gb-3);
+		opacity: 0.35;
+		margin: 2px 0;
+	}
+
+	.section-label {
+		font-size: 11px;
+		letter-spacing: 0.08em;
 	}
 
 	.review-popover,
@@ -969,6 +1106,26 @@
 		padding: 1px 6px;
 		font-size: 11px;
 		line-height: 1.2;
+	}
+
+	.filter-toggle {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 6px;
+	}
+
+	.filter-btn {
+		padding: 7px 8px;
+		border: 2px solid var(--gb-3);
+		background: var(--gb-0);
+		color: var(--gb-3);
+		font-size: 11px;
+		letter-spacing: 0.05em;
+	}
+
+	.filter-btn[aria-pressed='true'] {
+		background: var(--gb-3);
+		color: var(--gb-0);
 	}
 
 	.theme-list {
@@ -1087,7 +1244,7 @@
 		top: 14px;
 		left: 50%;
 		transform: translateX(-50%);
-		padding: 8px 14px;
+		padding: 12px 18px;
 		font-size: 12px;
 		letter-spacing: 0.06em;
 		z-index: 8;
@@ -1102,7 +1259,7 @@
 	}
 
 	.caption-bar {
-		padding: 8px 10px;
+		padding: 13px 14px;
 		display: flex;
 		align-items: center;
 		gap: 6px;

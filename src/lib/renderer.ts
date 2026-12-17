@@ -1,10 +1,12 @@
-import { applyBayerDither4Color } from './bayer';
+import { applyBayerDither4Color, applyScanlineMonoTone } from './bayer';
 import { computeCoverCrop, EXPORT_HEIGHT, EXPORT_WIDTH } from './crop';
 import type { GbPalette } from './palettes';
+import type { FilterMode } from './storage';
 import { wrapText } from './text';
 
 export interface RenderOptions {
 	palette: GbPalette;
+	filterMode: FilterMode;
 	caption: string;
 }
 
@@ -26,7 +28,7 @@ export function ensureDepartureMonoLoaded(): Promise<void> {
 	if (!fontLoadPromise) {
 		fontLoadPromise = Promise.all([
 			document.fonts.ready,
-			document.fonts.load(`400 54px ${FONT_FAMILY}`).catch(() => [])
+			document.fonts.load(`400 48px ${FONT_FAMILY}`).catch(() => [])
 		]).then(() => undefined);
 	}
 	return fontLoadPromise;
@@ -135,7 +137,8 @@ function drawCornerReticles(ctx: CanvasRenderingContext2D, c0: string, topOffset
 }
 
 /**
- * Draws the top full-width doubled-border JRPG Cutscene dialog box (reference layout).
+ * Draws the top full-width doubled-border JRPG Cutscene dialog box with pixel corner studs
+ * and generous breathing room (matches live `.gb-dialog.top-dialog` 1:1).
  */
 function drawTopCutsceneBox(
 	ctx: CanvasRenderingContext2D,
@@ -143,14 +146,14 @@ function drawTopCutsceneBox(
 	caption: string
 ): number {
 	const [c0, c1, c2, c3] = palette.stops;
-	const boxX = FRAME_X + 38;
-	const boxY = FRAME_Y + 42;
-	const boxW = FRAME_W - 76;
-	const padX = 44;
-	const padTop = 44;
-	const padBottom = 48;
-	const fontSize = 54;
-	const lineHeight = 72;
+	const boxX = FRAME_X + 36;
+	const boxY = FRAME_Y + 40;
+	const boxW = FRAME_W - 72;
+	const padX = 58;
+	const padTop = 52;
+	const padBottom = 56;
+	const fontSize = 48;
+	const lineHeight = 68;
 
 	ctx.save();
 	ctx.font = `400 ${fontSize}px ${FONT_FAMILY}`;
@@ -158,13 +161,14 @@ function drawTopCutsceneBox(
 	ctx.textAlign = 'left';
 
 	const displayText = caption.trim() || 'Nothing happened.';
-	const maxTextW = boxW - padX * 2 - 44;
+	const maxTextW = boxW - padX * 2;
 	const lines = wrapText(displayText, maxTextW, (s) => ctx.measureText(s).width, 3);
-	const boxH = padTop + Math.max(1, lines.length) * lineHeight + padBottom;
+	const visibleLines = Math.max(2, lines.length);
+	const boxH = padTop + visibleLines * lineHeight + padBottom;
 
-	// Hard-offset solid drop shadow (matches reference screenshot)
+	// Hard-offset solid drop shadow
 	ctx.fillStyle = c1;
-	ctx.fillRect(boxX + 12, boxY + 12, boxW, boxH);
+	ctx.fillRect(boxX + 14, boxY + 14, boxW, boxH);
 
 	// Outer ink frame + lightest paper fill
 	ctx.fillStyle = c0;
@@ -175,7 +179,7 @@ function drawTopCutsceneBox(
 	ctx.strokeRect(boxX + 4, boxY + 4, boxW - 8, boxH - 8);
 
 	// Doubled inner ink border
-	const innerInset = 18;
+	const innerInset = 20;
 	ctx.lineWidth = 4;
 	ctx.strokeStyle = c3;
 	ctx.strokeRect(
@@ -185,24 +189,37 @@ function drawTopCutsceneBox(
 		boxH - innerInset * 2
 	);
 
+	// 4 crisp pixel corner studs inside the inner border (classic 90s JRPG frame detail)
+	const stud = 12;
+	ctx.fillStyle = c3;
+	ctx.fillRect(boxX + innerInset, boxY + innerInset, stud, stud);
+	ctx.fillRect(boxX + boxW - innerInset - stud, boxY + innerInset, stud, stud);
+	ctx.fillRect(boxX + innerInset, boxY + boxH - innerInset - stud, stud, stud);
+	ctx.fillRect(
+		boxX + boxW - innerInset - stud,
+		boxY + boxH - innerInset - stud,
+		stud,
+		stud
+	);
+
 	// Left-aligned Departure Mono caption
 	ctx.fillStyle = c3;
 	lines.forEach((line, idx) => {
 		ctx.fillText(line, boxX + padX, boxY + padTop + idx * lineHeight);
 	});
 
-	// Crisp JRPG ▼ caret at bottom-right inside inner border
-	ctx.font = `400 36px ${FONT_FAMILY}`;
+	// Crisp JRPG ▼ caret cleanly aligned inside the lower-right inner margin
+	ctx.font = `400 28px ${FONT_FAMILY}`;
 	ctx.textAlign = 'right';
 	ctx.fillStyle = c2;
-	ctx.fillText('▼', boxX + boxW - 34, boxY + boxH - 64);
+	ctx.fillText('▼', boxX + boxW - 42, boxY + boxH - 60);
 
 	ctx.restore();
 	return boxY + boxH;
 }
 
 /**
- * Composites a complete 1080x1920 always-dithered, always-cutscene Game Boy artifact.
+ * Composites a complete 1080x1920 Game Boy Cutscene artifact in either Dither or Scanline mode.
  */
 export async function renderArtifact(
 	targetCanvas: HTMLCanvasElement,
@@ -226,21 +243,43 @@ export async function renderArtifact(
 	ctx.fillStyle = c1;
 	ctx.fillRect(FRAME_X + 16, FRAME_Y + 16, FRAME_W, FRAME_H);
 
-	// 3. Always-on 4x4 ordered Bayer dithering at crisp 198x366 -> 5x integer nearest-neighbor
-	const lowRes = document.createElement('canvas');
-	lowRes.width = LOW_RES_W;
-	lowRes.height = LOW_RES_H;
-	const lctx = lowRes.getContext('2d', { willReadFrequently: true });
-	if (lctx) {
-		lctx.drawImage(sourceFrame, 0, 0, LOW_RES_W, LOW_RES_H);
-		const imgData = lctx.getImageData(0, 0, LOW_RES_W, LOW_RES_H);
-		applyBayerDither4Color(imgData.data, LOW_RES_W, LOW_RES_H, options.palette.rgbStops);
-		lctx.putImageData(imgData, 0, 0);
+	// 3. Photo layer: either 4x4 ordered Bayer dither or smooth monochrome TV scanlines
+	if (options.filterMode === 'dither') {
+		const lowRes = document.createElement('canvas');
+		lowRes.width = LOW_RES_W;
+		lowRes.height = LOW_RES_H;
+		const lctx = lowRes.getContext('2d', { willReadFrequently: true });
+		if (lctx) {
+			lctx.drawImage(sourceFrame, 0, 0, LOW_RES_W, LOW_RES_H);
+			const imgData = lctx.getImageData(0, 0, LOW_RES_W, LOW_RES_H);
+			applyBayerDither4Color(imgData.data, LOW_RES_W, LOW_RES_H, options.palette.rgbStops);
+			lctx.putImageData(imgData, 0, 0);
 
-		ctx.save();
-		ctx.imageSmoothingEnabled = false;
-		ctx.drawImage(lowRes, 0, 0, LOW_RES_W, LOW_RES_H, FRAME_X, FRAME_Y, FRAME_W, FRAME_H);
-		ctx.restore();
+			ctx.save();
+			ctx.imageSmoothingEnabled = false;
+			ctx.drawImage(lowRes, 0, 0, LOW_RES_W, LOW_RES_H, FRAME_X, FRAME_Y, FRAME_W, FRAME_H);
+			ctx.restore();
+		}
+	} else {
+		const scanCanvas = document.createElement('canvas');
+		scanCanvas.width = FRAME_W;
+		scanCanvas.height = FRAME_H;
+		const sctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+		if (sctx) {
+			sctx.drawImage(sourceFrame, 0, 0, FRAME_W, FRAME_H);
+			const imgData = sctx.getImageData(0, 0, FRAME_W, FRAME_H);
+			applyScanlineMonoTone(
+				imgData.data,
+				FRAME_W,
+				FRAME_H,
+				options.palette.rgbStops[0],
+				options.palette.rgbStops[3],
+				7,
+				2
+			);
+			sctx.putImageData(imgData, 0, 0);
+			ctx.drawImage(scanCanvas, FRAME_X, FRAME_Y);
+		}
 	}
 
 	// 4. Outer dark ink border around the screen window
@@ -252,5 +291,5 @@ export async function renderArtifact(
 	const dialogBottomY = drawTopCutsceneBox(ctx, options.palette, options.caption);
 
 	// 6. Subtle framing reticles matching the viewfinder silhouette
-	drawCornerReticles(ctx, c0, dialogBottomY + 96);
+	drawCornerReticles(ctx, c0, dialogBottomY + 86);
 }
