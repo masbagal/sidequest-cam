@@ -1,0 +1,19 @@
+{
+	"name": "Sidequest Cam",
+	"short_name": "Sidequest",
+	"description": "Retro 9:16 pocket camera with swappable JRPG cartridges and softened Game Boy Color palettes.",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"orientation": "portrait",
+	"background_color": "#eae6d8",
+	"theme_color": "#1a1d24",
+	"icons": [
+		{
+			"src": "/icon.svg",
+			"sizes": "any",
+			"type": "image/svg+xml",
+			"purpose": "any maskable"
+		}
+	]
+}
